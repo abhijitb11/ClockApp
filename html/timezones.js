@@ -1,18 +1,3 @@
-/**
- * Timezone Database Module
- *
- * Exports the list of selectable world timezones for the clock application.
- * Ordered by approximate UTC offset from UTC-11 to UTC+14.
- *
- * Each entry contains:
- *   - value: IANA timezone identifier (e.g., 'America/New_York')
- *   - city:  Human-friendly city/place name for display
- *
- * NOTE: UTC offsets are intentionally NOT stored here. They are computed at
- * runtime (see getOffsetLabel in clock-core.js) so that the displayed offset
- * is always correct under Daylight Saving Time rather than a stale hardcoded
- * value.
- */
 export const timeZones = [
     { value: 'Pacific/Midway', city: 'Midway' },
     { value: 'Pacific/Honolulu', city: 'Honolulu' },
@@ -52,7 +37,6 @@ export const timeZones = [
     { value: 'Asia/Kathmandu', city: 'Kathmandu' },
     { value: 'Asia/Dhaka', city: 'Dhaka' },
     { value: 'Asia/Almaty', city: 'Almaty' },
-    // Fixed: 'Asia/Rangoon' is a deprecated alias for 'Asia/Yangon'.
     { value: 'Asia/Yangon', city: 'Yangon' },
     { value: 'Asia/Bangkok', city: 'Bangkok' },
     { value: 'Asia/Jakarta', city: 'Jakarta' },

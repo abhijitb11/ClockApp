@@ -1,58 +1,19 @@
 // @vitest-environment jsdom
-/**
- * DOM smoke tests for the application wiring in script.js.
- *
- * Runs the real module against a jsdom copy of the index.html markup and
- * exercises the main user flows end-to-end: initial render, ticking,
- * adding/removing a second timezone, theme toggling, and resizing.
- *
- * Fake timers are installed BEFORE the module is imported so its
- * initial render and tick scheduling run against a controlled clock.
- */
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 
-// The parts of html/index.html that script.js wires up (keep in sync).
-const APP_MARKUP = `
-    <header class="theme-controls">
-        <button id="toggle" class="toggle-button">🌙 Switch to Dark Mode</button>
-        <label class="system-theme-label">
-            <input type="checkbox" id="systemThemeToggle" />
-            Follow System Preferences
-        </label>
-    </header>
-    <div class="timezone-controls">
-        <button id="add-timezone" class="timezone-button">Add Time Zone</button>
-        <select id="timezone-dropdown" class="timezone-dropdown hidden" aria-label="Select a time zone">
-            <option value="">Select a time zone</option>
-        </select>
-    </div>
-    <aside class="size-controls">
-        <div class="size-buttons">
-            <button id="size-small" class="size-button active" data-size="small">Small</button>
-            <button id="size-medium" class="size-button" data-size="medium">Medium</button>
-            <button id="size-large" class="size-button" data-size="large">Large</button>
-        </div>
-    </aside>
-    <main class="clock-container">
-        <div class="clock local-clock">
-            <div class="clock-label hidden">Local Time</div>
-            <div id="time" class="time-display"></div>
-            <div id="date" class="date-display"></div>
-            <div class="ampm-indicator">AM</div>
-        </div>
-        <div class="clock timezone-clock hidden">
-            <div class="clock-label" id="timezone-label">New York</div>
-            <div id="timezone-time" class="time-display"></div>
-            <div id="timezone-date" class="date-display"></div>
-            <div class="ampm-indicator">AM</div>
-        </div>
-    </main>
-`;
+const indexHtml = fs.readFileSync(path.resolve('html/index.html'), 'utf8');
+const bodyMatch = indexHtml.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+const APP_MARKUP = bodyMatch[1].replace(/<script[\s\S]*?<\/script>/gi, '');
+
+async function waitForOptions() {
+    await vi.waitFor(() => {
+        expect(document.querySelectorAll('#timezone-listbox .timezone-option').length).toBeGreaterThan(0);
+    });
+}
 
 beforeAll(async () => {
-    // This jsdom environment exposes localStorage as a bare object without
-    // the Storage methods, so install a functional Map-backed stub that both
-    // the app module and the assertions below share.
     const backing = new Map();
     vi.stubGlobal('localStorage', {
         getItem: key => (backing.has(key) ? backing.get(key) : null),
@@ -61,17 +22,15 @@ beforeAll(async () => {
         clear: () => backing.clear()
     });
 
-    // jsdom has no matchMedia; script.js uses it for system-theme detection.
     window.matchMedia = vi.fn().mockReturnValue({
         matches: false,
         addEventListener: vi.fn(),
         removeEventListener: vi.fn()
     });
 
+    document.documentElement.dataset.size = 'small';
     document.body.innerHTML = APP_MARKUP;
 
-    // Freeze time (at an exact second boundary) before the module's initial
-    // render and setTimeout-based tick scheduling run.
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 6, 15, 10, 30, 45, 0));
 
@@ -82,91 +41,161 @@ afterAll(() => {
     vi.useRealTimers();
 });
 
-describe('initial render', () => {
-    it('renders the local time as H:MM: + SS static spans', () => {
+describe('initial render & lazy boot', () => {
+    it('renders local time as static H:MM: + SS spans without eager timezone population', () => {
         const hourMinute = document.querySelector('#time .time-numbers .hour-minute');
         const seconds = document.querySelector('#time .time-numbers .seconds');
         expect(hourMinute.textContent).toMatch(/^\d{1,2}:\d{2}:$/);
         expect(seconds.textContent).toBe('45');
+        // Lazy boot: listbox is empty until user opens the timezone picker.
+        expect(document.querySelectorAll('#timezone-listbox li').length).toBe(0);
     });
 
-    it('renders a full local date and an AM/PM indicator', () => {
+    it('renders full local date and inline AM/PM indicator', () => {
         expect(document.getElementById('date').textContent).toMatch(/\w+, \w+ \d{1,2}, \d{4}/);
-        expect(document.querySelector('.local-clock .ampm-indicator').textContent).toMatch(/^(AM|PM)$/);
-    });
-
-    it('populates the dropdown with DST-correct "City (UTC±X)" labels', () => {
-        const options = [...document.querySelectorAll('#timezone-dropdown option')].slice(1);
-        expect(options.length).toBeGreaterThanOrEqual(55);
-        for (const option of options) {
-            expect(option.textContent).toMatch(/^.+ \(UTC([+-]\d{1,2}(:\d{2})?)?\)$/);
-        }
-        // July instant: London must show its DST offset, not a stale UTC+0.
-        const london = options.find(o => o.value === 'Europe/London');
-        expect(london.textContent).toBe('London (UTC+1)');
+        expect(document.getElementById('local-ampm').textContent).toMatch(/^(AM|PM)$/);
     });
 
     it('starts in single-clock mode with the second clock hidden', () => {
-        expect(document.querySelector('.clock-container').classList.contains('single-clock')).toBe(true);
-        expect(document.querySelector('.timezone-clock').classList.contains('hidden')).toBe(true);
+        expect(document.getElementById('clock-container').classList.contains('single-clock')).toBe(true);
+        expect(document.getElementById('timezone-clock').classList.contains('hidden')).toBe(true);
     });
 });
 
-describe('ticking', () => {
-    it('advances the seconds display on the next aligned tick', () => {
+describe('ticking & background tab pause', () => {
+    it('advances seconds on the next aligned tick', () => {
         vi.advanceTimersByTime(1000);
         expect(document.querySelector('#time .seconds').textContent).toBe('46');
     });
+
+    it('pauses ticking when tab is hidden and re-syncs immediately when visible', () => {
+        Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+
+        vi.advanceTimersByTime(5000);
+        // Should stay frozen at 46 while hidden
+        expect(document.querySelector('#time .seconds').textContent).toBe('46');
+
+        Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+        document.dispatchEvent(new Event('visibilitychange'));
+        // Immediately catches up to 51
+        expect(document.querySelector('#time .seconds').textContent).toBe('51');
+    });
 });
 
-describe('second timezone flow', () => {
-    it('reveals the dropdown when Add Time Zone is clicked', () => {
-        document.getElementById('add-timezone').click();
-        expect(document.getElementById('timezone-dropdown').classList.contains('hidden')).toBe(false);
-        expect(document.getElementById('add-timezone').textContent).toBe('Cancel');
-    });
+describe('searchable timezone picker & in-place switching', () => {
+    it('lazily loads DST-sorted timezones, filters by query, and selects via Enter', async () => {
+        const addBtn = document.getElementById('add-timezone');
+        addBtn.click();
+        await waitForOptions();
 
-    it('shows the second clock when a timezone is selected', () => {
-        const dropdown = document.getElementById('timezone-dropdown');
-        dropdown.value = 'Asia/Kolkata';
-        dropdown.dispatchEvent(new Event('change', { bubbles: true }));
+        const picker = document.getElementById('timezone-picker');
+        const search = document.getElementById('timezone-search');
+        expect(picker.classList.contains('hidden')).toBe(false);
+        expect(addBtn.getAttribute('aria-expanded')).toBe('true');
+        expect(document.activeElement).toBe(search);
 
-        expect(document.querySelector('.clock-container').classList.contains('dual-clock')).toBe(true);
-        expect(document.querySelector('.timezone-clock').classList.contains('hidden')).toBe(false);
+        const allOptions = [...document.querySelectorAll('#timezone-listbox .timezone-option')];
+        expect(allOptions.length).toBeGreaterThanOrEqual(55);
+        const london = allOptions.find(o => o.dataset.value === 'Europe/London');
+        expect(london.textContent).toContain('UTC+1');
+
+        // Filter to Mumbai
+        search.value = 'mumbai';
+        search.dispatchEvent(new Event('input', { bubbles: true }));
+        const filtered = document.querySelectorAll('#timezone-listbox .timezone-option');
+        expect(filtered.length).toBe(1);
+        expect(filtered[0].dataset.value).toBe('Asia/Kolkata');
+
+        // Press Enter to select
+        search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        await Promise.resolve();
+
+        expect(document.getElementById('clock-container').classList.contains('dual-clock')).toBe(true);
+        expect(document.getElementById('timezone-clock').classList.contains('hidden')).toBe(false);
         expect(document.getElementById('timezone-label').textContent).toBe('Mumbai');
-        expect(document.querySelector('#timezone-time .hour-minute').textContent).toMatch(/^\d{1,2}:\d{2}:$/);
+        expect(document.getElementById('timezone-delta').textContent.length).toBeGreaterThan(0);
         expect(localStorage.getItem('selectedTimezone')).toBe('Asia/Kolkata');
+        expect(localStorage.getItem('selectedTimezoneCity')).toBe('Mumbai');
+        expect(picker.classList.contains('hidden')).toBe(true);
+        expect(document.activeElement).toBe(addBtn);
     });
 
-    it('keeps the second clock ticking', () => {
-        vi.advanceTimersByTime(1000);
-        expect(document.querySelector('#timezone-time .seconds').textContent).toBe('47');
+    it('switches the second timezone directly in-place by clicking the city label', async () => {
+        const cityBtn = document.getElementById('timezone-label');
+        cityBtn.click();
+        await waitForOptions();
+
+        const search = document.getElementById('timezone-search');
+        search.value = 'tokyo';
+        search.dispatchEvent(new Event('input', { bubbles: true }));
+        const tokyoOption = document.querySelector('#timezone-listbox .timezone-option[data-value="Asia/Tokyo"]');
+        expect(tokyoOption).not.toBeNull();
+
+        tokyoOption.click();
+        await Promise.resolve();
+
+        expect(document.getElementById('timezone-label').textContent).toBe('Tokyo');
+        expect(localStorage.getItem('selectedTimezone')).toBe('Asia/Tokyo');
     });
 
-    it('removes the second clock and clears the saved selection', () => {
+    it('closes the picker on Escape and removes the second clock cleanly', async () => {
         document.getElementById('add-timezone').click();
-        expect(document.querySelector('.clock-container').classList.contains('single-clock')).toBe(true);
-        expect(document.querySelector('.timezone-clock').classList.contains('hidden')).toBe(true);
-        expect(document.getElementById('add-timezone').textContent).toBe('Add Time Zone');
+        await waitForOptions();
+        expect(document.getElementById('timezone-picker').classList.contains('hidden')).toBe(false);
+
+        document.getElementById('timezone-search').dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+        );
+        expect(document.getElementById('timezone-picker').classList.contains('hidden')).toBe(true);
+
+        document.getElementById('remove-timezone').click();
+        expect(document.getElementById('clock-container').classList.contains('single-clock')).toBe(true);
+        expect(document.getElementById('timezone-clock').classList.contains('hidden')).toBe(true);
         expect(localStorage.getItem('selectedTimezone')).toBeNull();
     });
 });
 
-describe('theme toggle', () => {
+describe('format, theme, size, and Zen mode controls', () => {
+    it('toggles 24-hour mode and hides AM/PM indicator', () => {
+        const formatBtn = document.getElementById('format-toggle');
+        formatBtn.click();
+        expect(formatBtn.textContent).toBe('24h');
+        expect(formatBtn.getAttribute('aria-pressed')).toBe('true');
+        expect(document.getElementById('local-ampm').classList.contains('hidden')).toBe(true);
+        expect(localStorage.getItem('use24Hour')).toBe('true');
+
+        // Toggle back via T keyboard shortcut
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 't', bubbles: true }));
+        expect(formatBtn.textContent).toBe('12h');
+        expect(document.getElementById('local-ampm').classList.contains('hidden')).toBe(false);
+    });
+
     it('toggles dark mode and persists the choice', () => {
         document.getElementById('toggle').click();
         expect(document.documentElement.classList.contains('dark-mode')).toBe(true);
         expect(localStorage.getItem('darkMode')).toBe('true');
-        expect(document.getElementById('toggle').textContent).toContain('Switch to Light Mode');
+        expect(document.getElementById('toggle').textContent).toContain('Light');
     });
-});
 
-describe('size controls', () => {
-    it('applies the medium size variables and active state', () => {
+    it('updates data-size and aria-pressed on size buttons and shortcuts', () => {
         document.getElementById('size-medium').click();
-        expect(document.documentElement.style.getPropertyValue('--clock-size')).toBe('8rem');
-        expect(document.getElementById('size-medium').classList.contains('active')).toBe(true);
-        expect(document.getElementById('size-small').classList.contains('active')).toBe(false);
+        expect(document.documentElement.dataset.size).toBe('medium');
+        expect(document.getElementById('size-medium').getAttribute('aria-pressed')).toBe('true');
+        expect(document.getElementById('size-small').getAttribute('aria-pressed')).toBe('false');
         expect(localStorage.getItem('clockSize')).toBe('medium');
+
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: '3', bubbles: true }));
+        expect(document.documentElement.dataset.size).toBe('large');
+    });
+
+    it('enters Zen mode via button/shortcut and exits via Escape', () => {
+        document.getElementById('zen-toggle').click();
+        expect(document.body.classList.contains('zen-mode')).toBe(true);
+        expect(document.getElementById('zen-exit').classList.contains('hidden')).toBe(false);
+
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        expect(document.body.classList.contains('zen-mode')).toBe(false);
+        expect(document.getElementById('zen-exit').classList.contains('hidden')).toBe(true);
     });
 });

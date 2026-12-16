@@ -1,115 +1,66 @@
 # Clock App
 
-A modern, responsive web-based clock application with dual timezone support, multiple themes, and customizable sizing.
+A fast, offline-ready, zero-build web clock with dual timezone support, searchable in-place city switching, 12/24-hour display, light/dark themes, fluid responsive sizing, and Zen mode.
 
 ## Features
 
 ### 🕐 Time Display
-- **12-hour format** with AM/PM indicators
-- **Real-time updates** every second
-- **Date display** in "Weekday, Month Day, Year" format
-- **De-emphasized seconds** for better visual hierarchy
+- **12-hour and 24-hour formats** with inline AM/PM indicators (persisted across reloads)
+- **Tabular numerals (`tabular-nums`)** for rock-steady, zero-jitter ticking every second
+- **Date display** in `"Weekday, Month Day, Year"` format
+- **De-emphasized seconds** with WCAG AA+ contrast in both light and dark modes
 
 ### 🌍 Timezone Support
-- **Dual timezone display** - view local time alongside any world timezone
-- **55+ major cities** covering all UTC offsets from UTC-11 to UTC+14
-- **Smooth animations** when adding/removing second timezone
-- **Reversible operation** - easily switch between single and dual clock modes
+- **Dual timezone display** — view local time alongside any of 57 major world cities (UTC-11 to UTC+14)
+- **Searchable in-place switcher** — filter by city name, IANA zone, or live DST-aware UTC offset with full keyboard navigation (`ArrowUp`/`ArrowDown`/`Enter`/`Escape`), and switch cities directly without removing the clock first
+- **Relative time-delta badge** — displays offset difference and calendar day rollovers (e.g., `+13h 30m · Tomorrow`)
 
-### 🎨 Theme Options
-- **Dark/Light mode toggle** with manual control
-- **System preference detection** - automatically follow OS theme settings
-- **Smooth transitions** between themes
-- **Persistent preferences** saved in browser storage
+### 🎨 Theme, Sizing & Zen Mode
+- **Zero-flash Dark/Light themes** — pre-paint inline theme & size bootstrap avoids white reloads
+- **Auto (Follow System)** mode synced to OS `prefers-color-scheme`
+- **Fluid responsive sizes** (`Small`, `Medium`, `Large`) clamped to viewport width and height inside a non-overlapping 3-row CSS Grid shell
+- **Zen mode** — hides toolbar and footer chrome for distraction-free desk/wall-clock display
 
-### 📏 Responsive Sizing
-- **Three size options**: Small (5rem), Medium (8rem), Large (12rem)
-- **Proportional scaling** of all elements including labels and dates
-- **Smooth resize animations** with fixed AM/PM positioning
-- **Size preferences** saved across sessions
+### ⌨️ Keyboard Shortcuts
+- `D` — Toggle dark / light theme
+- `T` — Toggle 12h / 24h format
+- `1` / `2` / `3` — Small / Medium / Large size
+- `Z` — Open or close the timezone switcher
+- `F` — Toggle Zen mode
+- `Esc` — Close timezone switcher or exit Zen mode
 
-### ⚡ Performance & UX
-- **Lightweight** - pure HTML/CSS/JavaScript with no frameworks
-- **Smooth animations** using CSS transitions and cubic-bezier easing
-- **Pre-populated content** to eliminate loading delays
-- **Keyboard accessible** with proper focus management
+### ⚡ Performance & Offline Support
+- **Zero external requests** — native system UI font stack eliminates render-blocking font stylesheets and third-party network round-trips
+- **Lazy timezone catalog** — `timezones.js` is dynamically imported only when needed
+- **Minute/day-gated tick loop** — 59 of 60 ticks update a single `Text.data` node with zero `Intl` calls; ticks pause automatically when the tab is hidden (`visibilitychange`)
+- **Offline PWA Service Worker** (`html/sw.js`) — caches core static assets for instant repeat & offline loads
 
 ## Usage
 
-### Getting Started
-1. Run `pnpm serve` to start a static server (serves the `html/` directory on port 8000)
+1. Run `pnpm serve` to start a local static server (`html/` on port 8000)
 2. Open `http://localhost:8000` in your browser
-3. The clock will immediately display your local time
-4. Use the controls to customize your experience
-
-### Adding a Second Timezone
-1. Click **"Add Time Zone"** in the top-left corner
-2. Select your desired timezone from the dropdown
-3. The second clock will appear below with smooth animation
-4. Click **"Remove Second Time Zone"** to return to single clock mode
-
-### Theme Controls (Top-Right)
-- **Toggle Button**: Manually switch between dark and light themes
-- **System Preferences**: Check to automatically follow your OS theme settings
-  - When enabled, the manual toggle is disabled
-  - Theme will change automatically when you switch your system theme
-
-### Size Controls (Right Side)
-- **Small**: Compact 5rem clock display
-- **Medium**: Balanced 8rem clock display  
-- **Large**: Prominent 12rem clock display
-- All text elements scale proportionally
-
-## Technical Details
-
-### Browser Compatibility
-- Modern browsers with ES6+ support
-- Uses CSS custom properties (CSS variables)
-- Requires JavaScript for time updates and interactivity
-
-### Data Storage
-All preferences are automatically saved to `localStorage`:
-- Selected clock size
-- Theme preference (dark/light)
-- System theme setting
-- Selected timezone
-
-### Files Structure
-```
-clockapp/
-├── html/
-│   ├── index.html          # Main application
-│   ├── script.js           # Application entry point (ES module)
-│   ├── clock-core.js       # Formatting helpers (pure functions)
-│   ├── timezones.js        # Timezone data
-│   ├── styles.css          # All styling and themes
-│   ├── favicon.ico         # Favicon
-│   └── site.webmanifest    # Web app manifest
-├── tests/
-│   ├── clock-core.test.js  # Unit tests for formatting helpers
-│   └── app-smoke.test.js   # DOM smoke tests for the app wiring (jsdom)
-├── package.json            # Dependencies and scripts
-├── README.md               # This documentation
-└── CLAUDE.md               # Development notes
-```
-
-### Timezone Support
-Uses JavaScript's built-in `Intl.DateTimeFormat` API with IANA timezone identifiers for accurate timezone conversion and daylight saving time handling.
 
 ## Testing
 
-The application includes unit tests for core formatting functions and DOM smoke tests for the main user flows:
-- Run `pnpm install` once to install dependencies
-- Run `pnpm test` to execute the test suite (Vitest)
-- Unit tests cover timezone offset calculation, time formatting, and date string generation
-- Smoke tests (jsdom) exercise the rendered clock, ticking, timezone add/remove, theme toggle, and size controls
+- Run `pnpm install` once to install dev dependencies
+- Run `pnpm test` to execute the Vitest unit + jsdom smoke test suite
 
-## Development
-
-The application uses a clean, documented codebase with:
-- **Comprehensive comments** explaining functionality
-- **CSS custom properties** for consistent theming
-- **Modular JavaScript** with clear function separation
-- **Semantic HTML** structure
-
-To modify or extend the application, see the inline documentation throughout the source files and consult `CLAUDE.md` for development guidelines.
+## File Structure
+```
+clockapp/
+├── html/
+│   ├── index.html          # 3-row Grid shell + pre-paint theme/size bootstrap
+│   ├── script.js           # Fast tick loop, searchable picker, shortcuts & SW registration
+│   ├── clock-core.js       # Offset-cached pure formatting & delta helpers
+│   ├── timezones.js        # Lazily loaded IANA timezone catalog (57 cities)
+│   ├── styles.css          # Responsive CSS Grid, fluid clamp() sizing & WCAG AA+ themes
+│   ├── sw.js               # Offline cache-first Service Worker
+│   ├── favicon.ico         # Favicon & PWA icons
+│   └── site.webmanifest    # Web app manifest
+├── tests/
+│   ├── clock-core.test.js  # Unit tests for formatting, DST, offsets & relative delta
+│   └── app-smoke.test.js   # jsdom end-to-end tests for rendering, ticking, picker & shortcuts
+├── package.json
+├── README.md
+└── CLAUDE.md
+```

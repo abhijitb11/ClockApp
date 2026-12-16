@@ -1,96 +1,106 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-size="small">
 <head>
     <meta charset="UTF-8" />
-    <!-- Responsive viewport: ensures correct scaling and layout on mobile devices -->
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <!-- Description for search engines and social previews -->
-    <meta name="description" content="A modern web-based clock with dual timezone support, light/dark themes, and adjustable display size.">
-    <!-- Browser UI (address bar) tint, matched to the light/dark background colors defined in styles.css -->
-    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-    <meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)">
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="A fast, offline-ready web clock with dual timezone support, searchable city switcher, 12/24-hour display, light/dark themes, and Zen mode." />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111317" media="(prefers-color-scheme: dark)" />
     <title>Current Time</title>
-    <!-- Favicons and app icons (relative paths so the app works when served from any subdirectory) -->
-    <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
-    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
-    <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png">
-    <link rel="manifest" href="site.webmanifest">
-    <!-- Preconnect to Google Fonts origins to speed up font loading -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <!-- Google Fonts - Inter font family for modern, clean typography -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap" rel="stylesheet">
-    <!-- Main stylesheet -->
+    <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png" />
+    <link rel="manifest" href="site.webmanifest" />
+    <link rel="modulepreload" href="clock-core.js" />
+    <script>
+        try {
+            var d = document.documentElement, s = localStorage;
+            var sys = s.getItem('systemThemeEnabled') === 'true';
+            var dark = sys ? matchMedia('(prefers-color-scheme: dark)').matches : s.getItem('darkMode') === 'true';
+            if (dark) d.classList.add('dark-mode');
+            var sz = s.getItem('clockSize');
+            if (sz === 'small' || sz === 'medium' || sz === 'large') d.dataset.size = sz;
+        } catch (e) {}
+    </script>
     <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-    <!-- Theme Controls: Dark/Light mode toggle and system preference option -->
-    <header class="theme-controls">
-        <!-- Manual dark/light mode toggle button -->
-        <button id="toggle" class="toggle-button">🌙 Switch to Dark Mode</button>
-        <!-- Checkbox to follow system theme preferences (auto dark/light mode) -->
-        <label class="system-theme-label">
-            <input type="checkbox" id="systemThemeToggle" />
-            Follow System Preferences
-        </label>
+    <header class="toolbar" aria-label="Clock controls">
+        <div class="toolbar-group timezone-controls">
+            <button id="add-timezone" class="btn btn-primary" type="button" aria-expanded="false" aria-controls="timezone-picker">Add Time Zone</button>
+            <button id="remove-timezone" class="btn btn-outline hidden" type="button" aria-label="Remove second time zone">Remove</button>
+            <div id="timezone-picker" class="timezone-picker hidden" role="dialog" aria-label="Select a time zone">
+                <input
+                    id="timezone-search"
+                    class="timezone-search"
+                    type="search"
+                    role="combobox"
+                    aria-label="Search time zones"
+                    aria-autocomplete="list"
+                    aria-expanded="true"
+                    aria-controls="timezone-listbox"
+                    placeholder="Search city or UTC offset…"
+                    autocomplete="off"
+                    spellcheck="false"
+                />
+                <ul id="timezone-listbox" class="timezone-listbox" role="listbox" aria-label="Available time zones"></ul>
+                <div id="timezone-empty" class="timezone-empty hidden" role="status">No matching time zones</div>
+            </div>
+        </div>
+
+        <div class="toolbar-group display-controls">
+            <div class="size-buttons" role="group" aria-label="Clock size">
+                <button id="size-small" class="seg-btn active" data-size="small" type="button" aria-pressed="true">Small</button>
+                <button id="size-medium" class="seg-btn" data-size="medium" type="button" aria-pressed="false">Medium</button>
+                <button id="size-large" class="seg-btn" data-size="large" type="button" aria-pressed="false">Large</button>
+            </div>
+
+            <button id="format-toggle" class="btn btn-outline" type="button" aria-pressed="false" title="Toggle 12/24-hour format (T)">12h</button>
+
+            <div class="theme-controls">
+                <button id="toggle" class="btn btn-primary" type="button">🌙 Dark</button>
+                <label class="system-theme-label" title="Follow OS dark/light theme">
+                    <input type="checkbox" id="systemThemeToggle" />
+                    <span>Auto</span>
+                </label>
+            </div>
+
+            <button id="zen-toggle" class="btn btn-outline" type="button" aria-pressed="false" title="Toggle Zen mode (F)">Zen</button>
+        </div>
     </header>
 
-    <!-- Timezone Controls: Add/remove second timezone functionality -->
-    <div class="timezone-controls">
-        <!-- Button to add or remove second timezone -->
-        <button id="add-timezone" class="timezone-button">Add Time Zone</button>
-        <!-- Dropdown to select timezone (hidden by default) -->
-        <select id="timezone-dropdown" class="timezone-dropdown hidden" aria-label="Select a time zone">
-            <option value="">Select a time zone</option>
-            <!-- Timezone options populated dynamically via JavaScript -->
-        </select>
-    </div>
-
-    <!-- Size Controls: Buttons to resize clock display -->
-    <aside class="size-controls">
-        <div class="size-buttons">
-            <!-- Small size option (default) -->
-            <button id="size-small" class="size-button active" data-size="small">Small</button>
-            <!-- Medium size option -->
-            <button id="size-medium" class="size-button" data-size="medium">Medium</button>
-            <!-- Large size option -->
-            <button id="size-large" class="size-button" data-size="large">Large</button>
-        </div>
-    </aside>
-
-    <!-- Main Clock Container: Houses both local and timezone clocks -->
-    <main class="clock-container">
-        <!-- Local Clock: Primary time display showing user's local time -->
-        <div class="clock local-clock">
-            <!-- Label for local time (hidden in single-clock mode) -->
-            <div class="clock-label hidden">Local Time</div>
-            <!-- Time display in HH:MM:SS format -->
-            <div id="time" class="time-display"></div>
-            <!-- Date display in "Day, Month Date, Year" format -->
+    <main class="clock-container single-clock" id="clock-container">
+        <section class="clock local-clock" aria-label="Local time">
+            <div class="clock-header hidden" id="local-clock-header" aria-hidden="true">
+                <div class="clock-label">Local Time</div>
+            </div>
+            <div class="time-row">
+                <div id="time" class="time-display"></div>
+                <span class="ampm-indicator" id="local-ampm">AM</span>
+            </div>
             <div id="date" class="date-display"></div>
-            <!-- AM/PM indicator positioned to the right of time -->
-            <div class="ampm-indicator">AM</div>
-        </div>
+        </section>
 
-        <!-- Timezone Clock: Secondary time display for selected timezone -->
-        <div class="clock timezone-clock hidden">
-            <!-- Label showing selected timezone city -->
-            <div class="clock-label" id="timezone-label">New York</div>
-            <!-- Time display for selected timezone -->
-            <div id="timezone-time" class="time-display"></div>
-            <!-- Date display for selected timezone -->
+        <section class="clock timezone-clock hidden" id="timezone-clock" aria-label="Secondary time zone" aria-hidden="true">
+            <div class="clock-header">
+                <button type="button" class="clock-label clock-label-btn" id="timezone-label" title="Switch time zone">New York</button>
+                <span class="time-delta" id="timezone-delta"></span>
+            </div>
+            <div class="time-row">
+                <div id="timezone-time" class="time-display"></div>
+                <span class="ampm-indicator" id="timezone-ampm">AM</span>
+            </div>
             <div id="timezone-date" class="date-display"></div>
-            <!-- AM/PM indicator for timezone -->
-            <div class="ampm-indicator">AM</div>
-        </div>
+        </section>
     </main>
 
-    <!-- Repository link footer -->
-    <footer class="repo-link">
+    <footer class="app-footer">
+        <span class="shortcuts-hint" aria-hidden="true">D Theme · T 12/24h · 1–3 Size · Z Zone · F Zen</span>
         <a href="https://github.com/abhijitb11/ClockApp" target="_blank" rel="noopener noreferrer">View source on GitHub</a>
     </footer>
 
-    <!-- JavaScript functionality -->
+    <button id="zen-exit" class="zen-exit hidden" type="button" aria-label="Exit Zen mode">Exit Zen (Esc)</button>
+
     <script type="module" src="script.js"></script>
 </body>
 </html>
