@@ -3,21 +3,26 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="A fast, offline-ready web clock with dual timezone support, searchable city switcher, 12/24-hour display, light/dark themes, and Zen mode." />
-    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#111317" media="(prefers-color-scheme: dark)" />
+    <meta name="description" content="A fast, zero-build web clock with dual timezone support, searchable city switcher, 12/24-hour display, light/dark themes, and Zen mode." />
+    <meta name="theme-color" id="theme-color-meta" content="#ffffff" />
     <title>Current Time</title>
     <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
     <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png" />
     <link rel="manifest" href="site.webmanifest" />
     <link rel="modulepreload" href="clock-core.js" />
+    <!-- Apply saved/system theme, theme-color, and clock size synchronously before first paint
+         so reloads never flash light mode or jump sizes before script.js executes. -->
     <script>
         try {
             var d = document.documentElement, s = localStorage;
             var sys = s.getItem('systemThemeEnabled') === 'true';
             var dark = sys ? matchMedia('(prefers-color-scheme: dark)').matches : s.getItem('darkMode') === 'true';
-            if (dark) d.classList.add('dark-mode');
+            if (dark) {
+                d.classList.add('dark-mode');
+                var m = document.getElementById('theme-color-meta');
+                if (m) m.content = '#111317';
+            }
             var sz = s.getItem('clockSize');
             if (sz === 'small' || sz === 'medium' || sz === 'large') d.dataset.size = sz;
         } catch (e) {}
@@ -55,7 +60,7 @@
                 <button id="size-large" class="seg-btn" data-size="large" type="button" aria-pressed="false">Large</button>
             </div>
 
-            <button id="format-toggle" class="btn btn-outline" type="button" aria-pressed="false" title="Toggle 12/24-hour format (T)">12h</button>
+            <button id="format-toggle" class="btn btn-outline" type="button" aria-pressed="false" title="Toggle 12/24-hour format (Shift+T)">12h</button>
 
             <div class="theme-controls">
                 <button id="toggle" class="btn btn-primary" type="button">🌙 Dark</button>
@@ -65,7 +70,7 @@
                 </label>
             </div>
 
-            <button id="zen-toggle" class="btn btn-outline" type="button" aria-pressed="false" title="Toggle Zen mode (F)">Zen</button>
+            <button id="zen-toggle" class="btn btn-outline" type="button" aria-pressed="false" title="Toggle Zen mode (Shift+F)">Zen</button>
         </div>
     </header>
 
@@ -95,7 +100,7 @@
     </main>
 
     <footer class="app-footer">
-        <span class="shortcuts-hint" aria-hidden="true">D Theme · T 12/24h · 1–3 Size · Z Zone · F Zen</span>
+        <span class="shortcuts-hint" aria-hidden="true">Shift + D Theme · T 12/24h · 1–3 Size · Z Zone · F Zen</span>
         <a href="https://github.com/abhijitb11/ClockApp" target="_blank" rel="noopener noreferrer">View source on GitHub</a>
     </footer>
 

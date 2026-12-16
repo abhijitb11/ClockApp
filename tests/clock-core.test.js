@@ -4,9 +4,22 @@ import {
     formatDateString,
     getOffsetLabel,
     getRelativeTimeDelta,
-    getTimeZoneOffsetMinutes
+    getTimeZoneOffsetMinutes,
+    isValidTimeZone
 } from '../html/clock-core.js';
 import { timeZones } from '../html/timezones.js';
+
+describe('isValidTimeZone', () => {
+    it('accepts valid IANA identifiers and rejects invalid values', () => {
+        expect(isValidTimeZone('UTC')).toBe(true);
+        expect(isValidTimeZone('America/New_York')).toBe(true);
+        expect(isValidTimeZone('Asia/Kolkata')).toBe(true);
+        expect(isValidTimeZone('Not/AZone')).toBe(false);
+        expect(isValidTimeZone('')).toBe(false);
+        expect(isValidTimeZone(null)).toBe(false);
+        expect(isValidTimeZone(undefined)).toBe(false);
+    });
+});
 
 describe('formatClockParts (12-hour)', () => {
     it('formats midnight as 12 AM', () => {

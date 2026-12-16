@@ -4,9 +4,14 @@ import {
     formatDateString,
     getOffsetLabel,
     getRelativeTimeDelta,
-    getTimeZoneOffsetMinutes
+    getTimeZoneOffsetMinutes,
+    isValidTimeZone
 } from './clock-core.js';
 
+const THEME_COLOR_LIGHT = '#ffffff';
+const THEME_COLOR_DARK = '#111317';
+
+// Defensive localStorage wrapper so private-browsing or quota errors never break the clock.
 const storage = {
     get(key) {
         try { return localStorage.getItem(key); } catch { return null; }
@@ -22,6 +27,7 @@ const storage = {
 // Cached DOM references
 const html = document.documentElement;
 const body = document.body;
+const themeColorMeta = document.getElementById('theme-color-meta');
 const toggleButton = document.getElementById('toggle');
 const systemThemeToggle = document.getElementById('systemThemeToggle');
 const formatToggle = document.getElementById('format-toggle');
@@ -44,6 +50,8 @@ const timezoneDeltaEl = document.getElementById('timezone-delta');
 const localAmpmEl = document.getElementById('local-ampm');
 const timezoneAmpmEl = document.getElementById('timezone-ampm');
 
+// Pre-create dedicated Text nodes so tick updates mutate Text.data in place
+// instead of tearing down and replacing child nodes via element.textContent.
 function createTextTarget(el) {
     const node = document.createTextNode('');
     el.replaceChildren(node);
@@ -102,7 +110,7 @@ let use24Hour = storage.get('use24Hour') === 'true';
 let zenMode = false;
 let tickTimerId = null;
 
-// Lazy timezone catalog state
+// Lazily loaded timezone catalog (keeps initial boot free of 57 Intl setups and DOM options).
 let timezoneEntries = null;
 let timezoneIndexByValue = null;
 let timezoneOffsetsBucket = -1;
@@ -118,7 +126,13 @@ async function ensureTimezonesLoaded() {
     }
 
     if (!timezoneLoadPromise) {
-        timezoneLoadPromise = import('./timezones.js').then((mod) => mod.timeZones);
+        timezoneLoadPromise = import('./timezones.js')
+            .then((mod) => mod.timeZones)
+            .catch((err) => {
+                // Clear cached rejection so subsequent attempts can retry once connectivity returns.
+                timezoneLoadPromise = null;
+                throw err;
+            });
     }
 
     const rawZones = await timezoneLoadPromise;
@@ -147,11 +161,19 @@ async function ensureTimezonesLoaded() {
     return entries;
 }
 
+/**
+ * Render one clock binding.
+ *
+ * Fast path: because every modern IANA UTC offset is a whole number of minutes,
+ * hours/minutes/AM-PM/date cannot change within a minute bucket. For 59 of 60
+ * ticks we only write PAD2[sec] to secText.data (zero Intl calls or allocations).
+ * Date and relative-delta strings refresh at most once per 15-minute UTC bucket,
+ * which aligns with every modern timezone's local midnight and DST transitions.
+ */
 function renderClock(binding, nowMs, timeZone, force = false) {
     const sec = Math.floor(nowMs / 1000) % 60;
     const minuteBucket = Math.floor(nowMs / 60_000);
 
-    // Fast path: 59 out of 60 ticks only update the 2-char seconds Text node.
     if (
         !force &&
         minuteBucket === binding.lastMinute &&
@@ -179,10 +201,8 @@ function renderClock(binding, nowMs, timeZone, force = false) {
         binding.lastAmpm = ampm;
     }
 
-    // Recompute date/delta at most once per 15-min bucket (or at midnight / forced update).
     const dateBucket = Math.floor(nowMs / 900_000);
-    const isMidnightMinute = minutes === '00' && (hours === '12' || hours === '00');
-    if (force || dateBucket !== binding.lastDateBucket || isMidnightMinute || timeZone !== binding.lastTz) {
+    if (force || dateBucket !== binding.lastDateBucket || timeZone !== binding.lastTz) {
         binding.dateText.data = formatDateString(now, timeZone);
         if (binding.deltaText && timeZone) {
             binding.deltaText.data = getRelativeTimeDelta(now, timeZone).label;
@@ -211,27 +231,38 @@ function stopTicking() {
     }
 }
 
+// Drift-free second-boundary scheduling. Uses try/finally so an isolated render
+// error never halts subsequent ticks.
 function scheduleTick() {
     stopTicking();
     if (document.hidden) return;
     const delay = 1000 - (Date.now() % 1000);
     tickTimerId = setTimeout(() => {
-        updateTime(false);
-        scheduleTick();
+        try {
+            updateTime(false);
+        } finally {
+            scheduleTick();
+        }
     }, delay);
 }
 
 // Theme management
 const colorSchemeQuery = window.matchMedia('(prefers-color-scheme: dark)');
 
+function syncThemeUI(isDark) {
+    html.classList.toggle('dark-mode', isDark);
+    if (themeColorMeta) {
+        themeColorMeta.content = isDark ? THEME_COLOR_DARK : THEME_COLOR_LIGHT;
+    }
+    toggleButton.textContent = isDark ? '☀️ Light' : '🌙 Dark';
+    toggleButton.setAttribute('aria-label', isDark ? 'Switch to light mode' : 'Switch to dark mode');
+}
+
 function applyTheme() {
     const isDark = systemThemeToggle.checked
         ? colorSchemeQuery.matches
         : storage.get('darkMode') === 'true';
-
-    html.classList.toggle('dark-mode', isDark);
-    toggleButton.textContent = isDark ? '☀️ Light' : '🌙 Dark';
-    toggleButton.setAttribute('aria-label', isDark ? 'Switch to light mode' : 'Switch to dark mode');
+    syncThemeUI(isDark);
 }
 
 function updateSystemThemeUI() {
@@ -243,10 +274,9 @@ function updateSystemThemeUI() {
 
 function toggleManualTheme() {
     if (systemThemeToggle.checked) return;
-    const isDark = html.classList.toggle('dark-mode');
+    const isDark = !html.classList.contains('dark-mode');
     storage.set('darkMode', isDark);
-    toggleButton.textContent = isDark ? '☀️ Light' : '🌙 Dark';
-    toggleButton.setAttribute('aria-label', isDark ? 'Switch to light mode' : 'Switch to dark mode');
+    syncThemeUI(isDark);
 }
 
 // Size controls
@@ -340,6 +370,7 @@ function renderTimezoneOptions(query = '') {
     }
 
     timezoneListbox.replaceChildren(frag);
+    timezoneEmpty.textContent = 'No matching time zones';
     timezoneEmpty.classList.toggle('hidden', filteredEntries.length > 0);
     activeOptionIndex = -1;
 
@@ -357,9 +388,19 @@ async function openTimezonePicker(triggerEl = addTimezoneButton) {
     timezoneSearch.value = '';
     timezoneSearch.focus();
 
-    await ensureTimezonesLoaded();
-    if (!isPickerOpen()) return;
-    renderTimezoneOptions(timezoneSearch.value);
+    try {
+        await ensureTimezonesLoaded();
+        if (!isPickerOpen()) return;
+        renderTimezoneOptions(timezoneSearch.value);
+    } catch {
+        if (!isPickerOpen()) return;
+        filteredEntries = [];
+        activeOptionIndex = -1;
+        timezoneListbox.replaceChildren();
+        timezoneSearch.removeAttribute('aria-activedescendant');
+        timezoneEmpty.textContent = 'Unable to load time zones. Please try again.';
+        timezoneEmpty.classList.remove('hidden');
+    }
 }
 
 function closeTimezonePicker(restoreFocus = true) {
@@ -372,12 +413,23 @@ function closeTimezonePicker(restoreFocus = true) {
 }
 
 async function showTimezoneMode(timezone, cityOverride = null) {
+    // Always validate before rendering so a corrupted localStorage value cannot throw at startup.
+    if (!isValidTimeZone(timezone)) {
+        storage.remove('selectedTimezone');
+        storage.remove('selectedTimezoneCity');
+        clockContainer.classList.add('single-clock');
+        return false;
+    }
+
     let city = cityOverride;
     if (!city) {
-        await ensureTimezonesLoaded();
-        const found = timezoneIndexByValue?.get(timezone);
-        if (!found) return;
-        city = found.city;
+        try {
+            await ensureTimezonesLoaded();
+            const found = timezoneIndexByValue?.get(timezone);
+            city = found ? found.city : timezone.split('/').pop().replace(/_/g, ' ');
+        } catch {
+            city = timezone.split('/').pop().replace(/_/g, ' ');
+        }
     }
 
     activeTimezone = timezone;
@@ -397,6 +449,7 @@ async function showTimezoneMode(timezone, cityOverride = null) {
     storage.set('selectedTimezoneCity', city);
 
     renderClock(tzClock, Date.now(), timezone, true);
+    return true;
 }
 
 function hideTimezoneMode() {
@@ -418,7 +471,7 @@ function hideTimezoneMode() {
     addTimezoneButton.focus();
 }
 
-// Initial boot (fast path: render local clock immediately, zero eager timezone loading)
+// Initial boot: render local clock synchronously; load timezone catalog only on demand.
 systemThemeToggle.checked = storage.get('systemThemeEnabled') === 'true';
 setClockSize(storage.get('clockSize') || 'small');
 updateSystemThemeUI();
@@ -438,7 +491,8 @@ if (savedTimezone) {
 updateTime(true);
 scheduleTick();
 
-// Enable CSS transitions only after first paint so reloads never flash/animate
+// Gate CSS transitions behind .ready after first paint so initial load never animates
+// theme colors or layout from default styles.
 if (typeof requestAnimationFrame === 'function') {
     requestAnimationFrame(() => html.classList.add('ready'));
 } else {
@@ -521,6 +575,8 @@ document.addEventListener('click', (e) => {
     }
 });
 
+// Pause ticking completely while the tab is hidden to eliminate background wakeups,
+// then re-render and realign immediately when the tab returns to the foreground.
 document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
         stopTicking();
@@ -530,6 +586,8 @@ document.addEventListener('visibilitychange', () => {
     }
 });
 
+// Keyboard shortcuts require Shift (WCAG 2.1.4 Character Key Shortcuts Level A)
+// while Escape stays unmodified for dismissing dialogs and exiting Zen mode.
 document.addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
 
@@ -545,41 +603,38 @@ document.addEventListener('keydown', (e) => {
         return;
     }
 
+    if (!e.shiftKey) return;
+
     const tag = e.target?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) {
         return;
     }
 
+    const code = e.code;
     const key = e.key.toLowerCase();
-    if (key === 'd') {
+
+    if (code === 'KeyD' || key === 'd') {
         e.preventDefault();
         toggleManualTheme();
-    } else if (key === 't') {
+    } else if (code === 'KeyT' || key === 't') {
         e.preventDefault();
         applyTimeFormat(!use24Hour);
-    } else if (key === '1') {
+    } else if (code === 'Digit1' || key === '1' || key === '!') {
         e.preventDefault();
         setClockSize('small');
-    } else if (key === '2') {
+    } else if (code === 'Digit2' || key === '2' || key === '@') {
         e.preventDefault();
         setClockSize('medium');
-    } else if (key === '3') {
+    } else if (code === 'Digit3' || key === '3' || key === '#') {
         e.preventDefault();
         setClockSize('large');
-    } else if (key === 'z') {
+    } else if (code === 'KeyZ' || key === 'z') {
         e.preventDefault();
         if (zenMode) setZenMode(false);
         if (isPickerOpen()) closeTimezonePicker(true);
         else openTimezonePicker(addTimezoneButton);
-    } else if (key === 'f') {
+    } else if (code === 'KeyF' || key === 'f') {
         e.preventDefault();
         setZenMode(!zenMode);
     }
 });
-
-// Register offline Service Worker after page load
-if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && window.location?.protocol?.startsWith('http')) {
-    window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
-    });
-}

@@ -8,7 +8,9 @@ const MONTHS = [
     'July', 'August', 'September', 'October', 'November', 'December'
 ];
 
-// 15-minute bucket cache: no modern IANA timezone transitions DST inside a 15-min window.
+// 15-minute UTC bucket cache: every current IANA UTC offset is a multiple of
+// 15 minutes and DST transitions occur on a local hour or quarter-hour, so each
+// transition falls exactly on a 15-minute UTC boundary (the start of a bucket).
 const BUCKET_MS = 900_000;
 const offsetFormatters = new Map();
 const offsetCache = new Map();
@@ -29,6 +31,23 @@ function getPartsFormatter(timeZone) {
         offsetFormatters.set(timeZone, formatter);
     }
     return formatter;
+}
+
+/**
+ * Return true if the given string is a valid IANA timezone identifier supported by Intl.
+ * Also warms the cached parts formatter for valid zones.
+ * @param {unknown} timeZone
+ * @returns {boolean}
+ */
+export function isValidTimeZone(timeZone) {
+    if (typeof timeZone !== 'string' || !timeZone) return false;
+    if (timeZone === 'UTC' || timeZone === 'Etc/UTC') return true;
+    try {
+        getPartsFormatter(timeZone);
+        return true;
+    } catch {
+        return false;
+    }
 }
 
 /**
