@@ -280,10 +280,71 @@ function toggleManualTheme() {
 }
 
 // Size controls
-function setClockSize(size) {
+// Size changes zoom with a FLIP transform animation: measure each visible line of each
+// clock (header, time row, date), swap data-size, measure again, then animate a
+// compositor-only translate+scale from the old box back to identity. Lines are animated
+// individually because each uses its own clamp(), so one uniform scale on the whole
+// clock block can't match the old layout and the width would jump on the first frame.
+// No per-frame layout, and no permanent will-change, so text re-rasterizes crisply at the
+// new size once the 0.3s animation ends.
+const SIZE_ZOOM_DURATION_MS = 300;
+const SIZE_ZOOM_EASING = 'cubic-bezier(0.2, 0, 0, 1)';
+const zoomLines = [...clockContainer.querySelectorAll('.clock > *')];
+const sizeZoomAnimations = new WeakMap();
+const reducedMotionQuery = typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-reduced-motion: reduce)')
+    : null;
+
+function canAnimateSizeZoom() {
+    return typeof Element.prototype.animate === 'function'
+        && !document.hidden
+        && !(reducedMotionQuery && reducedMotionQuery.matches);
+}
+
+function setClockSize(size, { animate = true } = {}) {
     const valid = size === 'medium' || size === 'large' ? size : 'small';
+    const shouldAnimate = animate && html.dataset.size !== valid && canAnimateSizeZoom();
+
+    // FIRST (read): current on-screen boxes. getBoundingClientRect includes any in-flight
+    // transform, so changing size mid-animation retargets from where the clock visually is.
+    const zoomTargets = [];
+    if (shouldAnimate) {
+        for (const el of zoomLines) {
+            if (el.classList.contains('hidden') || el.parentElement.classList.contains('hidden')) continue;
+            const first = el.getBoundingClientRect();
+            if (first.width && first.height) zoomTargets.push({ el, first });
+        }
+    }
+
+    // Writes: drop in-flight zooms so the LAST measurement is untransformed, then resize.
+    for (const { el } of zoomTargets) {
+        const running = sizeZoomAnimations.get(el);
+        if (running) running.cancel();
+    }
     html.dataset.size = valid;
     storage.set('clockSize', valid);
+
+    // LAST (read, one forced layout) then INVERT + PLAY (writes).
+    const frames = [];
+    for (const { el, first } of zoomTargets) {
+        const last = el.getBoundingClientRect();
+        if (!last.width || !last.height) continue;
+        // Per-axis scale so frame 0 matches the old box exactly; each line is a single run
+        // of text whose aspect ratio barely changes, so sx and sy stay nearly equal.
+        const sx = first.width / last.width;
+        const sy = first.height / last.height;
+        const dx = (first.left + first.width / 2) - (last.left + last.width / 2);
+        const dy = (first.top + first.height / 2) - (last.top + last.height / 2);
+        if (Math.abs(sx - 1) < 0.001 && Math.abs(sy - 1) < 0.001 && Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
+        frames.push({ el, from: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` });
+    }
+    for (const { el, from } of frames) {
+        const animation = el.animate(
+            [{ transform: from }, { transform: 'none' }],
+            { duration: SIZE_ZOOM_DURATION_MS, easing: SIZE_ZOOM_EASING }
+        );
+        sizeZoomAnimations.set(el, animation);
+    }
 
     for (const btn of sizeButtons) {
         const active = btn.dataset.size === valid;
@@ -476,7 +537,7 @@ function hideTimezoneMode() {
 
 // Initial boot: render local clock synchronously; load timezone catalog only on demand.
 systemThemeToggle.checked = storage.get('systemThemeEnabled') === 'true';
-setClockSize(storage.get('clockSize') || 'small');
+setClockSize(storage.get('clockSize') || 'small', { animate: false });
 updateSystemThemeUI();
 
 formatToggle.textContent = use24Hour ? '24h' : '12h';
