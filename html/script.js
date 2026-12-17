@@ -382,6 +382,9 @@ function renderTimezoneOptions(query = '') {
 }
 
 async function openTimezonePicker(triggerEl = addTimezoneButton) {
+    // Exit Zen mode first so the toolbar-hosted picker is visible and focusable
+    // regardless of which trigger opened it (city label click, toolbar button, or Shift+Z).
+    if (zenMode) setZenMode(false);
     pickerTriggerEl = triggerEl;
     timezonePicker.classList.remove('hidden');
     addTimezoneButton.setAttribute('aria-expanded', 'true');
@@ -630,7 +633,6 @@ document.addEventListener('keydown', (e) => {
         setClockSize('large');
     } else if (code === 'KeyZ' || key === 'z') {
         e.preventDefault();
-        if (zenMode) setZenMode(false);
         if (isPickerOpen()) closeTimezonePicker(true);
         else openTimezonePicker(addTimezoneButton);
     } else if (code === 'KeyF' || key === 'f') {

@@ -152,21 +152,32 @@ export function getOffsetLabel(timeZone, date = Date.now()) {
 }
 
 /**
- * Compute relative time difference and calendar day badge between a timezone and local time.
+ * Compute relative time difference and calendar day badge between a target timezone
+ * and a base timezone (defaults to the machine's local timezone).
  * @param {Date} date
  * @param {string} timeZone
+ * @param {string} [baseTimeZone] - Optional IANA id for the reference clock
  * @returns {{offsetDiffMinutes: number, dayDiff: number, label: string}}
  */
-export function getRelativeTimeDelta(date, timeZone) {
+export function getRelativeTimeDelta(date, timeZone, baseTimeZone) {
     const ms = date.getTime();
-    const localOffsetMin = -date.getTimezoneOffset();
+    let baseOffsetMin, baseDay;
+
+    if (baseTimeZone) {
+        baseOffsetMin = getTimeZoneOffsetMinutes(baseTimeZone, ms);
+        const baseShifted = new Date(ms + baseOffsetMin * 60_000);
+        baseDay = Math.floor(Date.UTC(baseShifted.getUTCFullYear(), baseShifted.getUTCMonth(), baseShifted.getUTCDate()) / 86_400_000);
+    } else {
+        baseOffsetMin = -date.getTimezoneOffset();
+        baseDay = Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000);
+    }
+
     const tzOffsetMin = getTimeZoneOffsetMinutes(timeZone, ms);
-    const diffMin = tzOffsetMin - localOffsetMin;
+    const diffMin = tzOffsetMin - baseOffsetMin;
 
     const shifted = new Date(ms + tzOffsetMin * 60_000);
     const tzDay = Math.floor(Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()) / 86_400_000);
-    const localDay = Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000);
-    const dayDiff = tzDay - localDay;
+    const dayDiff = tzDay - baseDay;
 
     let deltaText;
     if (diffMin === 0) {
@@ -181,7 +192,12 @@ export function getRelativeTimeDelta(date, timeZone) {
         else deltaText = `${sign}${mins}m`;
     }
 
-    const dayLabel = dayDiff > 0 ? 'Tomorrow' : dayDiff < 0 ? 'Yesterday' : '';
+    let dayLabel = '';
+    if (dayDiff === 1) dayLabel = 'Tomorrow';
+    else if (dayDiff === -1) dayLabel = 'Yesterday';
+    else if (dayDiff > 1) dayLabel = `${dayDiff} days ahead`;
+    else if (dayDiff < -1) dayLabel = `${Math.abs(dayDiff)} days behind`;
+
     const label = dayLabel ? `${deltaText} · ${dayLabel}` : deltaText;
 
     return { offsetDiffMinutes: diffMin, dayDiff, label };

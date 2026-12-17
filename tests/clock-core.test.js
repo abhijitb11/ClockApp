@@ -118,6 +118,43 @@ describe('getRelativeTimeDelta', () => {
         expect(typeof delta.label).toBe('string');
         expect(delta.label.length).toBeGreaterThan(0);
     });
+
+    it('labels ±1 day rollovers as Tomorrow / Yesterday and 0 diff as Same time', () => {
+        // 2026-07-15T20:00Z -> UTC is Jul 15, Tokyo (+9) is Jul 16 (+1), Honolulu (-10) is Jul 15 (0)
+        const evening = new Date(Date.UTC(2026, 6, 15, 20, 0, 0));
+        expect(getRelativeTimeDelta(evening, 'Asia/Tokyo', 'UTC')).toEqual({
+            offsetDiffMinutes: 540,
+            dayDiff: 1,
+            label: '+9h · Tomorrow'
+        });
+        // 2026-07-15T04:00Z -> UTC is Jul 15, Honolulu (-10) is Jul 14 (-1)
+        const earlyMorning = new Date(Date.UTC(2026, 6, 15, 4, 0, 0));
+        expect(getRelativeTimeDelta(earlyMorning, 'Pacific/Honolulu', 'UTC')).toEqual({
+            offsetDiffMinutes: -600,
+            dayDiff: -1,
+            label: '-10h · Yesterday'
+        });
+        expect(getRelativeTimeDelta(evening, 'UTC', 'UTC')).toEqual({
+            offsetDiffMinutes: 0,
+            dayDiff: 0,
+            label: 'Same time'
+        });
+    });
+
+    it('labels ±2 day dateline spans as "2 days ahead" and "2 days behind"', () => {
+        // 2026-12-16T10:30Z -> Pago Pago (UTC-11) is Dec 15 23:30, Kiritimati (UTC+14) is Dec 17 00:30
+        const dateline = new Date(Date.UTC(2026, 11, 16, 10, 30, 0));
+        expect(getRelativeTimeDelta(dateline, 'Pacific/Kiritimati', 'Pacific/Pago_Pago')).toEqual({
+            offsetDiffMinutes: 1500,
+            dayDiff: 2,
+            label: '+25h · 2 days ahead'
+        });
+        expect(getRelativeTimeDelta(dateline, 'Pacific/Pago_Pago', 'Pacific/Kiritimati')).toEqual({
+            offsetDiffMinutes: -1500,
+            dayDiff: -2,
+            label: '-25h · 2 days behind'
+        });
+    });
 });
 
 describe('timeZones data', () => {

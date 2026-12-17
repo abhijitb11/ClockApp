@@ -164,6 +164,26 @@ describe('main app flows', () => {
             expect(localStorage.getItem('selectedTimezone')).toBe('Asia/Tokyo');
         });
 
+        it('exits Zen mode and focuses the visible search input when clicking the city label in Zen', async () => {
+            document.getElementById('zen-toggle').click();
+            expect(document.body.classList.contains('zen-mode')).toBe(true);
+
+            const cityBtn = document.getElementById('timezone-label');
+            cityBtn.click();
+            await waitForOptions();
+
+            const picker = document.getElementById('timezone-picker');
+            const search = document.getElementById('timezone-search');
+            expect(document.body.classList.contains('zen-mode')).toBe(false);
+            expect(picker.classList.contains('hidden')).toBe(false);
+            expect(document.activeElement).toBe(search);
+
+            // First Escape closes the visible picker and restores focus to the city trigger.
+            search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+            expect(picker.classList.contains('hidden')).toBe(true);
+            expect(document.activeElement).toBe(cityBtn);
+        });
+
         it('updates dates across a midnight rollover', () => {
             vi.setSystemTime(new Date(2026, 6, 15, 23, 59, 59, 0));
             // Trigger visibility resync to render 23:59:59 immediately
