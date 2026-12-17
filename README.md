@@ -1,5 +1,7 @@
 # Clock App
 
+![Clock App in day and night mode](docs/preview.png)
+
 A fast, zero-build web clock with dual timezone support, light/dark themes, animated responsive sizing, and Zen mode.
 
 ## Features
