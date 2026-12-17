@@ -467,6 +467,12 @@ body {
         display: none;
     }
 
+    /* Anchor the picker to the full-width toolbar (not its trigger button) so the
+       centered 320px popover can never start off-screen on narrow viewports. */
+    .timezone-controls {
+        position: static;
+    }
+
     .timezone-picker {
         left: 50%;
         transform: translateX(-50%);

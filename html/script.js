@@ -302,7 +302,7 @@ function canAnimateSizeZoom() {
 }
 
 function setClockSize(size, { animate = true } = {}) {
-    const valid = size === 'medium' || size === 'large' ? size : 'small';
+    const valid = size === 'small' || size === 'large' ? size : 'medium';
     const shouldAnimate = animate && html.dataset.size !== valid && canAnimateSizeZoom();
 
     // FIRST (read): current on-screen boxes. getBoundingClientRect includes any in-flight
@@ -537,7 +537,7 @@ function hideTimezoneMode() {
 
 // Initial boot: render local clock synchronously; load timezone catalog only on demand.
 systemThemeToggle.checked = storage.get('systemThemeEnabled') === 'true';
-setClockSize(storage.get('clockSize') || 'small', { animate: false });
+setClockSize(storage.get('clockSize') || 'medium', { animate: false });
 updateSystemThemeUI();
 
 formatToggle.textContent = use24Hour ? '24h' : '12h';
