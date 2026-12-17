@@ -1,468 +1,481 @@
-/* 
- * CSS Custom Properties (Variables)
- * These variables define the core theming and sizing system
- */
 :root {
-    /* Color scheme variables - light mode defaults */
-    --bg-color: #fff;           /* Main background color */
-    --text-color: #000;         /* Primary text color */
-    --date-color: #666;         /* Secondary text color for dates/labels */
-    --accent-color: #007bff;    /* Brand/accent color for buttons */
-    
-    /* Typography size variables - responsive scaling system */
-    --clock-size: 5rem;         /* Main clock font size */
-    --label-size: 1.2rem;       /* Clock label font size */
-    --date-size: 1.2rem;        /* Date display font size */
-    --ampm-size: 2rem;          /* AM/PM indicator font size */
-    --ampm-offset: 10px;        /* Distance between clock and AM/PM indicator */
+    --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --bg-color: #ffffff;
+    --surface-color: #f4f6f9;
+    --surface-hover: #e9eef5;
+    --border-color: #d0d7de;
+    --text-color: #111827;
+    --muted-color: #4b5563;
+    --seconds-color: #57606a;
+    --accent-color: #0958d9;
+    --accent-hover: #003eb3;
+    --disabled-bg: #e5e7eb;
+    --disabled-text: #4b5563;
+    --shadow-md: 0 10px 30px rgba(17, 24, 39, 0.14);
 
-    /* Tell the browser which color schemes this page supports so native UI    */
-    /* (form controls, scrollbars) matches the manually-toggled light theme.   */
+    --clock-size: clamp(2.4rem, min(11vw, 13dvh), 5rem);
     color-scheme: light;
 }
 
-/* 
- * Global Body Styles
- * Sets up the main page layout and typography
- */
-body {
-    font-family: 'Inter', sans-serif;  /* Modern, clean typeface */
-    margin: 0;                         /* Remove default margins */
-    height: 100vh;                     /* Full viewport height (fallback for browsers without dvh support) */
-    height: 100dvh;                    /* Dynamic viewport height - avoids mobile browser chrome jumps */
-    display: flex;                     /* Flexbox for centering */
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    background-color: var(--bg-color); /* Use CSS variable for theming */
-    transition: background-color 0.3s, color 0.3s; /* Smooth theme transitions */
-}
-
-
-/* 
- * Theme Controls Section
- * Contains dark/light mode toggle and system preference checkbox
- * Positioned in top-right corner
- */
-.theme-controls {
-    position: absolute;        /* Fixed positioning */
-    top: 20px;                /* Distance from top */
-    right: 20px;              /* Distance from right edge */
-    display: flex;            /* Vertical stacking */
-    flex-direction: column;
-    align-items: flex-end;    /* Right-align items */
-    gap: 10px;               /* Space between controls */
-}
-
-/* Manual dark/light mode toggle button */
-.toggle-button {
-    padding: 10px 20px;                    /* Button padding */
-    background: var(--accent-color);       /* Use accent color */
-    color: #fff;                          /* White text */
-    border: none;                         /* Remove default border */
-    border-radius: 5px;                   /* Rounded corners */
-    cursor: pointer;                      /* Show clickable cursor */
-    transition: background 0.3s;          /* Smooth hover effect */
-}
-
-/* System theme preference label and checkbox */
-.system-theme-label {
-    font-size: 0.9rem;           /* Slightly smaller text */
-    color: var(--text-color);    /* Use theme text color */
-    cursor: pointer;             /* Make entire label clickable */
-    transition: color 0.3s;      /* Smooth color transitions */
-}
-
-/* Hover effect for theme toggle button (only when enabled) */
-.toggle-button:hover:not(:disabled) {
-    background: #0056b3;           /* Darker blue on hover */
-}
-
-/* Disabled state for theme toggle (when system preferences is enabled) */
-.toggle-button:disabled {
-    background: #ccc;              /* Gray background when disabled */
-    cursor: not-allowed;           /* Show disabled cursor */
-    opacity: 0.6;                 /* Reduced opacity for disabled state */
-}
-
-/* 
- * Size Controls Section
- * Small/Medium/Large buttons for resizing clock display
- * Positioned on the right side, vertically centered
- */
-.size-controls {
-    position: absolute;            /* Fixed positioning */
-    top: 50%;                     /* Vertical center */
-    right: 20px;                  /* Distance from right edge */
-    transform: translateY(-50%);   /* Perfect vertical centering */
-}
-
-/* Container for size control buttons */
-.size-buttons {
-    display: flex;                /* Vertical stacking */
-    flex-direction: column;
-    gap: 8px;                    /* Space between buttons */
-}
-
-/* Individual size control buttons (Small, Medium, Large) */
-.size-button {
-    padding: 8px 16px;                     /* Button padding */
-    background: transparent;               /* Transparent background */
-    color: var(--text-color);             /* Use theme text color */
-    border: 2px solid var(--accent-color); /* Colored border */
-    border-radius: 5px;                   /* Rounded corners */
-    cursor: pointer;                      /* Show clickable cursor */
-    font-size: 0.9rem;                   /* Slightly smaller text */
-    transition: all 0.3s;                /* Smooth transitions */
-}
-
-/* Hover effect for size buttons */
-.size-button:hover {
-    background: var(--accent-color);      /* Fill with accent color */
-    color: #fff;                         /* White text on hover */
-}
-
-/* Active state for currently selected size */
-.size-button.active {
-    background: var(--accent-color);      /* Filled background */
-    color: #fff;                         /* White text */
-}
-
-/* 
- * Timezone Controls Section
- * Add/remove timezone button and timezone selection dropdown
- * Positioned in top-left corner
- */
-.timezone-controls {
-    position: absolute;           /* Fixed positioning */
-    top: 20px;                   /* Distance from top */
-    left: 20px;                  /* Distance from left edge */
-    display: flex;               /* Horizontal layout */
-    align-items: center;         /* Vertical alignment */
-    gap: 10px;                   /* Space between button and dropdown */
-}
-
-/* Add/Remove timezone button */
-.timezone-button {
-    padding: 10px 20px;                /* Button padding */
-    background: var(--accent-color);   /* Use accent color */
-    color: #fff;                       /* White text */
-    border: none;                      /* Remove default border */
-    border-radius: 5px;                /* Rounded corners */
-    cursor: pointer;                   /* Show clickable cursor */
-    transition: background 0.3s;       /* Smooth hover effect */
-}
-
-/* Hover effect for timezone button */
-.timezone-button:hover {
-    background: #0056b3;               /* Darker blue on hover */
-}
-
-/* Timezone selection dropdown */
-.timezone-dropdown {
-    padding: 8px 12px;                 /* Dropdown padding */
-    border: 2px solid var(--accent-color); /* Colored border */
-    border-radius: 5px;                /* Rounded corners */
-    background: var(--bg-color);       /* Use theme background */
-    color: var(--text-color);          /* Use theme text color */
-    font-size: 0.9rem;                 /* Slightly smaller text */
-    cursor: pointer;                   /* Show clickable cursor */
-    transition: all 0.3s;              /* Smooth transitions */
-    min-width: 200px;                  /* Minimum width for readability */
-}
-
-/* Focus state for dropdown */
-.timezone-dropdown:focus {
-    border-color: #0056b3;             /* Darker border on focus */
-}
-
-/*
- * Keyboard Focus Indicators
- * Uses :focus-visible so the outline only appears for keyboard/assistive
- * navigation (not on mouse click), giving visible focus without hurting
- * the mouse-driven visual design.
- */
-.timezone-dropdown:focus-visible,
-.toggle-button:focus-visible,
-.timezone-button:focus-visible,
-.size-button:focus-visible {
-    outline: 2px solid var(--accent-color);    /* Clear, high-contrast outline */
-    outline-offset: 2px;                       /* Small gap between control and outline */
-}
-
-/* 
- * Utility Classes
- * Common classes for hiding/showing elements
- */
-.hidden {
-    display: none;                     /* Completely hide element */
-}
-
-/* Special hidden state for clock labels - maintains layout but invisible */
-.clock-label.hidden {
-    display: block;                    /* Keep in layout */
-    opacity: 0;                       /* Make invisible */
-    transform: translateY(-10px);      /* Slight upward offset */
-}
-
-/*
- * Main Clock Container
- * Houses both local and timezone clocks with responsive layout
- * Handles smooth transitions between single and dual clock modes
- */
-.clock-container {
-    display: flex;                              /* Flexbox layout */
-    flex-direction: column;                     /* Vertical stacking */
-    align-items: center;                        /* Horizontal centering */
-    justify-content: center;                    /* Vertical centering */
-    gap: 3rem;                                 /* Space between clocks */
-    transition: all 0.5s cubic-bezier(0.4, 0.0, 0.2, 1); /* Smooth animations */
-    width: 100%;                               /* Full width */
-    max-width: 100vw;                          /* Prevent horizontal overflow */
-    height: 100vh;                             /* Full viewport height (fallback for browsers without dvh support) */
-    height: 100dvh;                            /* Dynamic viewport height - accounts for mobile browser chrome */
-}
-
-/* Single clock mode - only local clock visible */
-.clock-container.single-clock {
-    justify-content: center;                    /* Center vertically */
-    gap: 0;                                    /* No gap needed */
-}
-
-/* Local clock positioning in single mode */
-.clock-container.single-clock .local-clock {
-    transform: translateY(0);                   /* No vertical offset */
-}
-
-/* Dual clock mode - both clocks visible */
-.clock-container.dual-clock {
-    justify-content: center;                    /* Center the group */
-    gap: 3rem;                                 /* Space between clocks */
-}
-
-/* Local clock positioning in dual mode - slightly higher to balance layout */
-.clock-container.dual-clock .local-clock {
-    transform: translateY(-3rem);               /* Move up to center both clocks */
-}
-
-/* 
- * Individual Clock Styles
- * Base styles for both local and timezone clocks
- */
-.clock {
-    display: flex;                              /* Flexbox layout */
-    flex-direction: column;                     /* Vertical stacking of elements */
-    align-items: center;                        /* Center all elements horizontally */
-    gap: 0.5rem;                               /* Space between clock elements */
-    opacity: 1;                                /* Fully visible by default */
-    transform: translateY(0);                   /* No transform by default */
-    transition: opacity 0.5s cubic-bezier(0.4, 0.0, 0.2, 1),  /* Smooth fade animations */
-                transform 0.5s cubic-bezier(0.4, 0.0, 0.2, 1); /* Smooth movement animations */
-    position: relative;                         /* For absolute positioning of AM/PM */
-}
-
-/* 
- * Timezone Clock Hidden State
- * Uses visibility and opacity for smooth show/hide without layout shifts
- */
-.timezone-clock.hidden {
-    visibility: hidden;                         /* Remove from accessibility tree */
-    opacity: 0;                                /* Make invisible */
-    transform: translateY(20px);                /* Slight downward offset when hidden */
-    pointer-events: none;                       /* Disable interactions */
-}
-
-/* Timezone clock visible state */
-.timezone-clock {
-    visibility: visible;                        /* Make accessible */
-}
-
-
-/* 
- * Clock Labels
- * "Local Time" and timezone city names displayed above each clock
- */
-.clock-label {
-    font-family: 'Inter', sans-serif;           /* Match main typography */
-    font-weight: 500;                          /* Medium weight */
-    font-size: var(--label-size);              /* Responsive size */
-    color: var(--date-color);                  /* Secondary color */
-    text-transform: uppercase;                 /* All caps for distinction */
-    letter-spacing: 0.1em;                     /* Slight letter spacing */
-    transition: color 0.3s, font-size 0.3s;    /* Smooth theme and size transitions */
-}
-
-/* 
- * Main Time Display
- * Shows the HH:MM:SS time in large format
- */
-.time-display {
-    font-family: 'Inter', sans-serif;           /* Match main typography */
-    font-weight: 700;                          /* Bold weight for prominence */
-    font-size: var(--clock-size);              /* Responsive sizing */
-    color: var(--text-color);                  /* Primary text color */
-    transition: color 0.3s;                    /* Smooth theme transitions */
-    display: flex;                             /* Flexbox for layout control */
-    align-items: baseline;                     /* Baseline alignment */
-    justify-content: center;                   /* Center horizontally */
-}
-
-/* Time numbers container (hours:minutes:seconds) */
-.time-numbers {
-    text-align: center;                        /* Center the numbers */
-}
-
-/* 
- * AM/PM Indicator
- * Positioned to the right of the time display with fixed offset
- */
-.ampm-indicator {
-    position: absolute;                        /* Position relative to clock container */
-    left: calc(100% + var(--ampm-offset));     /* Fixed distance from time display */
-    top: 50%;                                  /* Vertical center */
-    transform: translateY(-50%);               /* Perfect vertical centering */
-    font-family: 'Inter', sans-serif;          /* Match main typography */
-    font-weight: 400;                         /* Normal weight */
-    font-size: var(--ampm-size);              /* Responsive sizing */
-    color: var(--text-color);                 /* Primary text color */
-    transition: color 0.3s, font-size 0.3s, left 0.3s; /* Smooth transitions */
-}
-
-/* Animation class for time display during size changes */
-.time-display.animate-resize {
-    transition: color 0.3s, font-size 0.3s;    /* Enhanced transitions during resize */
-}
-
-/* 
- * Date Display
- * Shows the full date below the time in "Day, Month Date, Year" format
- */
-.date-display {
-    font-family: 'Inter', sans-serif;           /* Match main typography */
-    font-weight: 400;                          /* Normal weight */
-    font-size: var(--date-size);               /* Responsive sizing */
-    color: var(--date-color);                  /* Secondary color */
-    margin-top: 1rem;                          /* Space above date */
-    transition: color 0.3s, font-size 0.3s;    /* Smooth theme and size transitions */
-}
-
-/* 
- * Seconds Styling
- * De-emphasized seconds within the time display
- */
-.seconds {
-    font-size: 0.7em;                          /* 70% of parent size */
-    font-weight: 400;                         /* Normal weight (vs bold time) */
-    color: var(--date-color);                 /* Secondary color */
-    opacity: 0.8;                             /* Slightly transparent */
-}
-
-/* 
- * Dark Mode Theme
- * Overrides color variables for dark theme
- */
 .dark-mode {
-    --bg-color: #121212;                       /* Dark background */
-    --text-color: #fff;                       /* White text */
-    --date-color: #ccc;                       /* Light gray for secondary text */
-
-    /* Native UI (form controls, scrollbars) should render dark to match */
+    --bg-color: #111317;
+    --surface-color: #1c2028;
+    --surface-hover: #262c36;
+    --border-color: #303744;
+    --text-color: #f3f4f6;
+    --muted-color: #b0b8c4;
+    --seconds-color: #9ca3af;
+    --accent-color: #1a5fd0;
+    --accent-hover: #2b72e8;
+    --disabled-bg: #262b35;
+    --disabled-text: #9ca3af;
+    --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.45);
     color-scheme: dark;
 }
 
-/* 
- * Repository Link Footer
- * Discreet link to source code positioned at bottom of page
- */
-.repo-link {
-    position: fixed;                          /* Fixed positioning */
-    bottom: 20px;                            /* Distance from bottom */
-    left: 50%;                               /* Horizontal center */
-    transform: translateX(-50%);             /* Perfect centering */
-    z-index: 1000;                          /* Above other elements */
+:root[data-size="medium"] {
+    --clock-size: clamp(2.8rem, min(13.5vw, 18dvh), 8rem);
 }
 
-.repo-link a {
-    font-family: 'Inter', sans-serif;        /* Match main typography */
-    font-size: 0.8rem;                      /* Small, unobtrusive size */
-    color: var(--date-color);               /* Secondary color */
-    text-decoration: none;                   /* Remove underline */
-    opacity: 0.7;                           /* Subtle appearance */
-    transition: opacity 0.3s, color 0.3s;   /* Smooth hover effects */
+:root[data-size="large"] {
+    --clock-size: clamp(3.1rem, min(15.5vw, 24dvh), 12rem);
 }
 
-.repo-link a:hover {
-    opacity: 1;                             /* Full opacity on hover */
-    color: var(--accent-color);             /* Accent color on hover */
+*, *::before, *::after {
+    box-sizing: border-box;
 }
 
-/*
- * Reduced Motion Preference
- * Respects users who have requested reduced motion at the OS level by
- * collapsing all transitions/animations to effectively instant, while
- * leaving layout and functionality untouched.
- */
+body {
+    margin: 0;
+    min-height: 100vh;
+    min-height: 100dvh;
+    font-family: var(--font-sans);
+    background-color: var(--bg-color);
+    color: var(--text-color);
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    overflow-x: hidden;
+}
+
+.ready body {
+    transition: background-color 0.22s ease, color 0.22s ease;
+}
+
+.hidden {
+    display: none !important;
+}
+
+/* Toolbar */
+.toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border-color);
+    background-color: var(--bg-color);
+    position: relative;
+    z-index: 20;
+}
+
+.toolbar-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.theme-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+/* Buttons & segmented controls */
+.btn, .seg-btn {
+    font-family: inherit;
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.2;
+    padding: 8px 13px;
+    border-radius: 7px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.ready .btn, .ready .seg-btn {
+    transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.btn-primary {
+    background-color: var(--accent-color);
+    color: #ffffff;
+    border: 1px solid transparent;
+}
+
+.btn-primary:hover:not(:disabled) {
+    background-color: var(--accent-hover);
+}
+
+.btn-primary:disabled {
+    background-color: var(--disabled-bg);
+    color: var(--disabled-text);
+    cursor: not-allowed;
+}
+
+.btn-outline {
+    background-color: var(--surface-color);
+    color: var(--text-color);
+    border: 1px solid var(--border-color);
+}
+
+.btn-outline:hover {
+    background-color: var(--surface-hover);
+}
+
+.btn-outline[aria-pressed="true"] {
+    background-color: var(--accent-color);
+    color: #ffffff;
+    border-color: var(--accent-color);
+}
+
+.size-buttons {
+    display: inline-flex;
+    background-color: var(--surface-color);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 2px;
+    gap: 2px;
+}
+
+.seg-btn {
+    padding: 6px 10px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-color);
+}
+
+.seg-btn:hover:not(.active) {
+    background-color: var(--surface-hover);
+}
+
+.seg-btn.active {
+    background-color: var(--accent-color);
+    color: #ffffff;
+}
+
+.system-theme-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.875rem;
+    color: var(--text-color);
+    cursor: pointer;
+    user-select: none;
+    padding: 4px 2px;
+}
+
+.system-theme-label input {
+    margin: 0;
+    accent-color: var(--accent-color);
+    cursor: pointer;
+}
+
+:is(.btn, .seg-btn, .clock-label-btn, .timezone-search, .app-footer a, .zen-exit, .system-theme-label input):focus-visible {
+    outline: 2px solid var(--accent-color);
+    outline-offset: 2px;
+}
+
+/* Searchable Timezone Picker */
+.timezone-controls {
+    position: relative;
+}
+
+.timezone-picker {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    width: min(320px, calc(100vw - 32px));
+    background-color: var(--bg-color);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    box-shadow: var(--shadow-md);
+    padding: 8px;
+    z-index: 50;
+}
+
+.timezone-search {
+    width: 100%;
+    padding: 8px 10px;
+    font-family: inherit;
+    font-size: 0.9rem;
+    color: var(--text-color);
+    background-color: var(--surface-color);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+}
+
+.timezone-listbox {
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 0;
+    max-height: min(280px, 45dvh);
+    overflow-y: auto;
+}
+
+.timezone-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    font-size: 0.875rem;
+    cursor: pointer;
+    color: var(--text-color);
+}
+
+.timezone-option:hover,
+.timezone-option.active {
+    background-color: var(--surface-hover);
+}
+
+.timezone-option[aria-selected="true"] {
+    background-color: var(--accent-color);
+    color: #ffffff;
+}
+
+.timezone-option-offset {
+    font-size: 0.8rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted-color);
+    flex-shrink: 0;
+}
+
+.timezone-option[aria-selected="true"] .timezone-option-offset {
+    color: rgba(255, 255, 255, 0.9);
+}
+
+.timezone-empty {
+    padding: 12px 10px;
+    font-size: 0.875rem;
+    color: var(--muted-color);
+    text-align: center;
+}
+
+/* Clock Stage */
+.clock-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 16px 20px;
+    min-height: 0;
+    width: 100%;
+    gap: clamp(1.25rem, 4dvh, 3rem);
+}
+
+.clock-container.dual-clock {
+    --clock-size: clamp(2rem, min(10vw, 10dvh), 4.5rem);
+}
+
+:root[data-size="medium"] .clock-container.dual-clock {
+    --clock-size: clamp(2.2rem, min(12vw, 12.5dvh), 6.5rem);
+}
+
+:root[data-size="large"] .clock-container.dual-clock {
+    --clock-size: clamp(2.4rem, min(13.5vw, 14.5dvh), 8.5rem);
+}
+
+.clock {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: clamp(0.25rem, 1dvh, 0.65rem);
+    max-width: 100%;
+    contain: layout style;
+}
+
+.clock-header {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+
+.clock-label {
+    font-weight: 600;
+    font-size: clamp(0.85rem, calc(var(--clock-size) * 0.2), 1.5rem);
+    color: var(--muted-color);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+}
+
+.clock-label-btn {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 2px 8px;
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.clock-label-btn:hover {
+    background-color: var(--surface-color);
+    border-color: var(--border-color);
+    color: var(--text-color);
+}
+
+.time-delta {
+    font-size: clamp(0.75rem, calc(var(--clock-size) * 0.14), 0.95rem);
+    font-weight: 500;
+    color: var(--muted-color);
+    background-color: var(--surface-color);
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    padding: 2px 10px;
+    font-variant-numeric: tabular-nums;
+}
+
+.time-row {
+    display: inline-flex;
+    align-items: baseline;
+    justify-content: center;
+    max-width: 100%;
+}
+
+.time-display {
+    font-weight: 700;
+    font-size: var(--clock-size);
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    color: var(--text-color);
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+}
+
+.time-numbers {
+    display: inline-flex;
+    align-items: baseline;
+    white-space: nowrap;
+}
+
+.seconds {
+    font-size: 0.65em;
+    font-weight: 500;
+    color: var(--seconds-color);
+    display: inline-block;
+    min-width: 2ch;
+    text-align: left;
+}
+
+.ampm-indicator {
+    font-weight: 500;
+    font-size: clamp(0.95rem, calc(var(--clock-size) * 0.34), 3.4rem);
+    margin-left: clamp(0.35rem, calc(var(--clock-size) * 0.1), 1rem);
+    color: var(--text-color);
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.date-display {
+    font-weight: 400;
+    font-size: clamp(0.9rem, calc(var(--clock-size) * 0.22), 1.9rem);
+    color: var(--muted-color);
+}
+
+/* Footer */
+.app-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px 18px;
+    padding: 10px 20px 14px;
+    font-size: 0.8125rem;
+    color: var(--muted-color);
+}
+
+.app-footer a {
+    color: var(--muted-color);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.app-footer a:hover {
+    color: var(--accent-color);
+}
+
+/* Zen Mode */
+.zen-mode {
+    grid-template-rows: minmax(0, 1fr);
+}
+
+.zen-mode .toolbar,
+.zen-mode .app-footer {
+    display: none;
+}
+
+.zen-exit {
+    position: fixed;
+    top: 14px;
+    right: 14px;
+    z-index: 40;
+    font-family: inherit;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--border-color);
+    background-color: var(--surface-color);
+    color: var(--text-color);
+    cursor: pointer;
+    opacity: 0.35;
+}
+
+.ready .zen-exit {
+    transition: opacity 0.2s ease, background-color 0.16s ease;
+}
+
+.zen-exit:hover,
+.zen-exit:focus-visible {
+    opacity: 1;
+    background-color: var(--surface-hover);
+}
+
+@media (max-width: 720px) {
+    .toolbar {
+        justify-content: center;
+        padding: 10px 12px;
+        gap: 8px;
+    }
+
+    .toolbar-group {
+        justify-content: center;
+    }
+
+    .btn, .seg-btn {
+        font-size: 0.8125rem;
+        padding: 6px 10px;
+    }
+
+    .shortcuts-hint {
+        display: none;
+    }
+
+    .timezone-picker {
+        left: 50%;
+        transform: translateX(-50%);
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
-    *,
-    *::before,
-    *::after {
+    *, *::before, *::after {
         transition-duration: 0.01ms !important;
         animation-duration: 0.01ms !important;
-        animation-iteration-count: 1 !important;
-        scroll-behavior: auto !important;
-    }
-}
-
-/*
- * Small Screen Layout (phones)
- * The desktop layout absolutely-positions the theme, timezone, and size
- * controls in the page corners. On narrow viewports those corners overlap
- * the clock itself, so below this breakpoint every control group is pulled
- * out of absolute positioning and stacked as full-width, wrapping rows at
- * the top of the page. The clock container then grows to fill whatever
- * vertical space remains.
- */
-@media (max-width: 600px) {
-    body {
-        justify-content: flex-start;        /* Controls stack at top, clock fills the rest */
-    }
-
-    /* Turn each corner control group into a static, centered, wrapping row */
-    .theme-controls,
-    .timezone-controls,
-    .size-controls {
-        position: static;                   /* Remove from absolute corner positioning */
-        top: auto;
-        left: auto;
-        right: auto;
-        transform: none;                    /* Cancel .size-controls' translateY(-50%) centering */
-        width: 100%;
-        display: flex;                      /* .size-controls has no flex display of its own on desktop */
-        flex-direction: row;                /* Lay controls out horizontally */
-        flex-wrap: wrap;                    /* Wrap to a second line if they don't fit */
-        align-items: center;
-        justify-content: center;
-        gap: 10px;
-        padding: 10px 0;
-        box-sizing: border-box;
-    }
-
-    /* Lay the size buttons out horizontally too, to match the row layout */
-    .size-buttons {
-        flex-direction: row;
-        flex-wrap: wrap;
-        justify-content: center;
-    }
-
-    /* Shrink the dropdown's minimum width so it fits alongside the button on narrow screens */
-    .timezone-dropdown {
-        min-width: 140px;
-    }
-
-    /* Let the clock container grow to occupy the remaining vertical space */
-    .clock-container {
-        flex: 1 1 auto;                     /* Fill remaining height below the stacked controls */
-        height: auto;                       /* Defer sizing to flex-grow instead of viewport units */
-        min-height: 0;                      /* Allow proper flex shrinking inside body */
     }
 }

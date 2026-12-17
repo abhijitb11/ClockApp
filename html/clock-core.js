@@ -1,77 +1,32 @@
-/**
- * Clock Core Module
- *
- * Pure, DOM-free helpers for formatting time, dates, and UTC offset labels.
- * These functions are deterministic given a Date (and timezone) and are the
- * unit-tested heart of the application.
- *
- * All formatting goes through the Intl API. Because constructing an
- * Intl.DateTimeFormat is comparatively expensive and the clock formats time
- * once per second, formatter instances are cached per (timeZone + purpose)
- * key in the maps below.
- */
+export const PAD2 = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
 
-// Cache of Intl.DateTimeFormat instances keyed by timezone, so we don't
-// rebuild a formatter on every tick. `undefined` (local time) is stored under
-// a dedicated key.
-const LOCAL_KEY = '__local__';
-const timeFormatters = new Map();
-const dateFormatters = new Map();
+const WEEKDAYS = [
+    'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'
+];
+const MONTHS = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'
+];
+
+// 15-minute UTC bucket cache: every current IANA UTC offset is a multiple of
+// 15 minutes and DST transitions occur on a local hour or quarter-hour, so each
+// transition falls exactly on a 15-minute UTC boundary (the start of a bucket).
+const BUCKET_MS = 900_000;
 const offsetFormatters = new Map();
+const offsetCache = new Map();
 
-/**
- * Get (or lazily create and cache) a time formatter for the given timezone.
- * @param {string|undefined} timeZone - IANA id, or undefined for local time
- * @returns {Intl.DateTimeFormat}
- */
-function getTimeFormatter(timeZone) {
-    const key = timeZone || LOCAL_KEY;
-    let formatter = timeFormatters.get(key);
-    if (!formatter) {
-        formatter = new Intl.DateTimeFormat('en-US', {
-            hour: 'numeric',     // No leading zero for hours (12-hour)
-            minute: '2-digit',   // Always 2 digits
-            second: '2-digit',   // Always 2 digits
-            hour12: true,
-            ...(timeZone ? { timeZone } : {})
-        });
-        timeFormatters.set(key, formatter);
-    }
-    return formatter;
-}
-
-/**
- * Get (or lazily create and cache) a date formatter for the given timezone.
- * @param {string|undefined} timeZone - IANA id, or undefined for local time
- * @returns {Intl.DateTimeFormat}
- */
-function getDateFormatter(timeZone) {
-    const key = timeZone || LOCAL_KEY;
-    let formatter = dateFormatters.get(key);
-    if (!formatter) {
-        formatter = new Intl.DateTimeFormat('en-US', {
-            weekday: 'long',
-            month: 'long',
-            day: 'numeric',
-            year: 'numeric',
-            ...(timeZone ? { timeZone } : {})
-        });
-        dateFormatters.set(key, formatter);
-    }
-    return formatter;
-}
-
-/**
- * Get (or lazily create and cache) a short-offset formatter for a timezone.
- * @param {string} timeZone - IANA id
- * @returns {Intl.DateTimeFormat}
- */
-function getOffsetFormatter(timeZone) {
+function getPartsFormatter(timeZone) {
     let formatter = offsetFormatters.get(timeZone);
     if (!formatter) {
         formatter = new Intl.DateTimeFormat('en-US', {
             timeZone,
-            timeZoneName: 'shortOffset'
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hourCycle: 'h23'
         });
         offsetFormatters.set(timeZone, formatter);
     }
@@ -79,70 +34,171 @@ function getOffsetFormatter(timeZone) {
 }
 
 /**
- * Format a Date into 12-hour clock parts for the given timezone.
- *
- * Uses a single Intl.DateTimeFormat.formatToParts() pass, replacing both the
- * old manual local-time math and the regex parsing of toLocaleTimeString.
- *
- * @param {Date} date - The instant to format
- * @param {string} [timeZone] - IANA id; omit/undefined for local time
- * @returns {{hours: string, minutes: string, seconds: string, ampm: string}}
+ * Return true if the given string is a valid IANA timezone identifier supported by Intl.
+ * Also warms the cached parts formatter for valid zones.
+ * @param {unknown} timeZone
+ * @returns {boolean}
  */
-export function formatClockParts(date, timeZone) {
-    const parts = getTimeFormatter(timeZone).formatToParts(date);
+export function isValidTimeZone(timeZone) {
+    if (typeof timeZone !== 'string' || !timeZone) return false;
+    if (timeZone === 'UTC' || timeZone === 'Etc/UTC') return true;
+    try {
+        getPartsFormatter(timeZone);
+        return true;
+    } catch {
+        return false;
+    }
+}
 
-    let hours = '';
-    let minutes = '';
-    let seconds = '';
-    let ampm = '';
+/**
+ * Return a timezone's UTC offset in minutes at the given instant (positive east of UTC).
+ * @param {string} timeZone - IANA identifier
+ * @param {Date|number} [date=Date.now()]
+ * @returns {number}
+ */
+export function getTimeZoneOffsetMinutes(timeZone, date = Date.now()) {
+    if (timeZone === 'UTC' || timeZone === 'Etc/UTC') return 0;
 
-    for (const part of parts) {
-        switch (part.type) {
-            case 'hour':
-                hours = part.value;
-                break;
-            case 'minute':
-                minutes = part.value;
-                break;
-            case 'second':
-                seconds = part.value;
-                break;
-            case 'dayPeriod':
-                // Normalize to uppercase "AM"/"PM"
-                ampm = part.value.toUpperCase();
-                break;
+    const ms = typeof date === 'number' ? date : date.getTime();
+    const bucket = Math.floor(ms / BUCKET_MS);
+    const cached = offsetCache.get(timeZone);
+    if (cached && cached.bucket === bucket) {
+        return cached.offsetMin;
+    }
+
+    const parts = getPartsFormatter(timeZone).formatToParts(ms);
+    let year = 0, month = 0, day = 0, hour = 0, minute = 0, second = 0;
+
+    for (let i = 0; i < parts.length; i++) {
+        const p = parts[i];
+        switch (p.type) {
+            case 'year': year = +p.value; break;
+            case 'month': month = +p.value; break;
+            case 'day': day = +p.value; break;
+            case 'hour': hour = +p.value; break;
+            case 'minute': minute = +p.value; break;
+            case 'second': second = +p.value; break;
         }
     }
 
-    return { hours, minutes, seconds, ampm };
+    const tzAsUtc = Date.UTC(year, month - 1, day, hour === 24 ? 0 : hour, minute, second);
+    const secEpoch = Math.floor(ms / 1000) * 1000;
+    const offsetMin = Math.round((tzAsUtc - secEpoch) / 60_000);
+
+    offsetCache.set(timeZone, { bucket, offsetMin });
+    return offsetMin;
 }
 
 /**
- * Format a Date into a "Weekday, Month Day, Year" string for the timezone.
- * @param {Date} date - The instant to format
- * @param {string} [timeZone] - IANA id; omit/undefined for local time
+ * Format a Date into clock parts for local time or an IANA timezone.
+ * @param {Date} date
+ * @param {string} [timeZone]
+ * @param {boolean} [use24Hour=false]
+ * @returns {{hours: string, minutes: string, seconds: string, ampm: string}}
+ */
+export function formatClockParts(date, timeZone, use24Hour = false) {
+    let h24, min, sec;
+
+    if (!timeZone) {
+        h24 = date.getHours();
+        min = date.getMinutes();
+        sec = date.getSeconds();
+    } else {
+        const ms = date.getTime();
+        const shifted = new Date(ms + getTimeZoneOffsetMinutes(timeZone, ms) * 60_000);
+        h24 = shifted.getUTCHours();
+        min = shifted.getUTCMinutes();
+        sec = shifted.getUTCSeconds();
+    }
+
+    return {
+        hours: use24Hour ? PAD2[h24] : String((h24 % 12) || 12),
+        minutes: PAD2[min],
+        seconds: PAD2[sec],
+        ampm: use24Hour ? '' : (h24 >= 12 ? 'PM' : 'AM')
+    };
+}
+
+/**
+ * Format a Date into "Weekday, Month Day, Year" for local time or an IANA timezone.
+ * @param {Date} date
+ * @param {string} [timeZone]
  * @returns {string}
  */
 export function formatDateString(date, timeZone) {
-    return getDateFormatter(timeZone).format(date);
+    if (!timeZone) {
+        return `${WEEKDAYS[date.getDay()]}, ${MONTHS[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()}`;
+    }
+    const ms = date.getTime();
+    const shifted = new Date(ms + getTimeZoneOffsetMinutes(timeZone, ms) * 60_000);
+    return `${WEEKDAYS[shifted.getUTCDay()]}, ${MONTHS[shifted.getUTCMonth()]} ${shifted.getUTCDate()}, ${shifted.getUTCFullYear()}`;
 }
 
 /**
- * Compute a DST-correct UTC offset label for a timezone at a given instant.
- *
- * Reads the 'shortOffset' timeZoneName part (e.g. "GMT+1", "GMT+5:30",
- * or "GMT" for zero offset) and normalizes "GMT" to "UTC". A bare "GMT"
- * (no numeric offset) means UTC+0 and is returned as "UTC".
- *
- * @param {string} timeZone - IANA id
- * @param {Date} [date=new Date()] - Instant at which to evaluate the offset
- * @returns {string} e.g. "UTC", "UTC+1", "UTC-7", "UTC+5:30"
+ * Compute a DST-correct UTC offset label (e.g. "UTC+0", "UTC+1", "UTC-7", "UTC+5:30").
+ * @param {string} timeZone
+ * @param {Date|number} [date=Date.now()]
+ * @returns {string}
  */
-export function getOffsetLabel(timeZone, date = new Date()) {
-    const parts = getOffsetFormatter(timeZone).formatToParts(date);
-    const namePart = parts.find(part => part.type === 'timeZoneName');
-    const raw = namePart ? namePart.value : 'GMT';
+export function getOffsetLabel(timeZone, date = Date.now()) {
+    const offsetMin = getTimeZoneOffsetMinutes(timeZone, date);
+    if (offsetMin === 0) return 'UTC+0';
 
-    // Normalize "GMT" -> "UTC". A bare "GMT" (zero offset) becomes "UTC".
-    return raw.replace('GMT', 'UTC');
+    const sign = offsetMin > 0 ? '+' : '-';
+    const abs = Math.abs(offsetMin);
+    const hours = Math.floor(abs / 60);
+    const mins = abs % 60;
+    return mins ? `UTC${sign}${hours}:${PAD2[mins]}` : `UTC${sign}${hours}`;
+}
+
+/**
+ * Compute relative time difference and calendar day badge between a target timezone
+ * and a base timezone (defaults to the machine's local timezone).
+ * @param {Date} date
+ * @param {string} timeZone
+ * @param {string} [baseTimeZone] - Optional IANA id for the reference clock
+ * @returns {{offsetDiffMinutes: number, dayDiff: number, label: string}}
+ */
+export function getRelativeTimeDelta(date, timeZone, baseTimeZone) {
+    const ms = date.getTime();
+    let baseOffsetMin, baseDay;
+
+    if (baseTimeZone) {
+        baseOffsetMin = getTimeZoneOffsetMinutes(baseTimeZone, ms);
+        const baseShifted = new Date(ms + baseOffsetMin * 60_000);
+        baseDay = Math.floor(Date.UTC(baseShifted.getUTCFullYear(), baseShifted.getUTCMonth(), baseShifted.getUTCDate()) / 86_400_000);
+    } else {
+        baseOffsetMin = -date.getTimezoneOffset();
+        baseDay = Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000);
+    }
+
+    const tzOffsetMin = getTimeZoneOffsetMinutes(timeZone, ms);
+    const diffMin = tzOffsetMin - baseOffsetMin;
+
+    const shifted = new Date(ms + tzOffsetMin * 60_000);
+    const tzDay = Math.floor(Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()) / 86_400_000);
+    const dayDiff = tzDay - baseDay;
+
+    let deltaText;
+    if (diffMin === 0) {
+        deltaText = 'Same time';
+    } else {
+        const sign = diffMin > 0 ? '+' : '-';
+        const abs = Math.abs(diffMin);
+        const hours = Math.floor(abs / 60);
+        const mins = abs % 60;
+        if (hours && mins) deltaText = `${sign}${hours}h ${mins}m`;
+        else if (hours) deltaText = `${sign}${hours}h`;
+        else deltaText = `${sign}${mins}m`;
+    }
+
+    let dayLabel = '';
+    if (dayDiff === 1) dayLabel = 'Tomorrow';
+    else if (dayDiff === -1) dayLabel = 'Yesterday';
+    else if (dayDiff > 1) dayLabel = `${dayDiff} days ahead`;
+    else if (dayDiff < -1) dayLabel = `${Math.abs(dayDiff)} days behind`;
+
+    const label = dayLabel ? `${deltaText} · ${dayLabel}` : deltaText;
+
+    return { offsetDiffMinutes: diffMin, dayDiff, label };
 }
