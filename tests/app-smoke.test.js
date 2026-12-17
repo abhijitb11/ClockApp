@@ -33,6 +33,31 @@ function setupDomAndStorage(initialStorage = {}, systemDark = false) {
     return backing;
 }
 
+// jsdom has no layout engine or Web Animations API: fake a clock whose rendered height
+// tracks data-size, and record Element.animate calls.
+const ZOOM_HEIGHTS = { small: 100, medium: 150, large: 200 };
+function stubZoomEnvironment() {
+    const rectSpy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => {
+        const h = ZOOM_HEIGHTS[document.documentElement.dataset.size];
+        return { width: h * 3, height: h, left: 0, top: 0, right: h * 3, bottom: h, x: 0, y: 0 };
+    });
+    const animations = [];
+    const animate = vi.fn(function () {
+        const animation = { cancel: vi.fn() };
+        animations.push(animation);
+        return animation;
+    });
+    Element.prototype.animate = animate;
+    return {
+        animate,
+        animations,
+        restore() {
+            rectSpy.mockRestore();
+            delete Element.prototype.animate;
+        }
+    };
+}
+
 async function waitForOptions() {
     await vi.waitFor(() => {
         expect(document.querySelectorAll('#timezone-listbox .timezone-option').length).toBeGreaterThan(0);
@@ -256,6 +281,55 @@ describe('main app flows', () => {
             expect(document.documentElement.dataset.size).toBe('large');
         });
 
+        it('zooms the visible clock with a 0.3s FLIP transform when the size changes', () => {
+            const zoom = stubZoomEnvironment();
+            try {
+                // Previous test left the clock at large (h=200); small renders at h=100.
+                document.getElementById('size-small').click();
+                expect(document.documentElement.dataset.size).toBe('small');
+                // Local clock's visible lines: time row + date (its header is hidden).
+                expect(zoom.animate).toHaveBeenCalledTimes(2);
+                expect(zoom.animate.mock.contexts).toEqual([
+                    document.querySelector('.local-clock .time-row'),
+                    document.getElementById('date')
+                ]);
+                const [keyframes, options] = zoom.animate.mock.calls[0];
+                expect(keyframes).toEqual([
+                    { transform: 'translate(150px, 50px) scale(2, 2)' },
+                    { transform: 'none' }
+                ]);
+                expect(options).toEqual({ duration: 300, easing: 'cubic-bezier(0.2, 0, 0, 1)' });
+
+                // Changing again mid-animation cancels the in-flight zoom and retargets.
+                document.dispatchEvent(new KeyboardEvent('keydown', { key: '@', code: 'Digit2', shiftKey: true, bubbles: true }));
+                expect(document.documentElement.dataset.size).toBe('medium');
+                expect(zoom.animations[0].cancel).toHaveBeenCalledTimes(1);
+                expect(zoom.animations[1].cancel).toHaveBeenCalledTimes(1);
+                expect(zoom.animate).toHaveBeenCalledTimes(4);
+
+                // Re-selecting the current size does not animate.
+                document.getElementById('size-medium').click();
+                expect(zoom.animate).toHaveBeenCalledTimes(4);
+            } finally {
+                zoom.restore();
+            }
+        });
+
+        it('snaps size changes without animating when reduced motion is preferred', () => {
+            const zoom = stubZoomEnvironment();
+            // matchMedia is mocked to return one shared MediaQueryList-like object.
+            const mql = window.matchMedia('(prefers-reduced-motion: reduce)');
+            mql.matches = true;
+            try {
+                document.getElementById('size-large').click();
+                expect(document.documentElement.dataset.size).toBe('large');
+                expect(zoom.animate).not.toHaveBeenCalled();
+            } finally {
+                mql.matches = false;
+                zoom.restore();
+            }
+        });
+
         it('enters Zen mode via button/Shift+F and exits via Escape', () => {
             document.getElementById('zen-toggle').click();
             expect(document.body.classList.contains('zen-mode')).toBe(true);
@@ -286,6 +360,21 @@ describe('isolated startup & resilience scenarios', () => {
         expect(document.documentElement.classList.contains('dark-mode')).toBe(true);
         expect(document.getElementById('theme-color-meta').content).toBe('#111317');
         expect(document.documentElement.dataset.size).toBe('large');
+    });
+
+    it('restores the saved clock size at startup without a zoom animation', async () => {
+        setupDomAndStorage({ clockSize: 'large' });
+        const zoom = stubZoomEnvironment();
+        try {
+            vi.useFakeTimers();
+            vi.resetModules();
+            await import('../html/script.js');
+            expect(document.documentElement.dataset.size).toBe('large');
+            expect(zoom.animate).not.toHaveBeenCalled();
+        } finally {
+            zoom.restore();
+            vi.useRealTimers();
+        }
     });
 
     it('recovers cleanly from an invalid saved timezone in localStorage on startup', async () => {
