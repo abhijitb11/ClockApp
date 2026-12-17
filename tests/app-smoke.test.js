@@ -34,16 +34,23 @@ function setupDomAndStorage(initialStorage = {}, systemDark = false) {
 }
 
 // jsdom has no layout engine or Web Animations API: fake a clock whose rendered height
-// tracks data-size, and record Element.animate calls.
+// tracks data-size, and record Element.animate calls. With inFlightHeight set, an element
+// whose zoom is still running reports that height (its on-screen, transformed size) until
+// the animation is cancelled, after which it reports its underlying data-size height.
 const ZOOM_HEIGHTS = { small: 100, medium: 150, large: 200 };
-function stubZoomEnvironment() {
-    const rectSpy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => {
-        const h = ZOOM_HEIGHTS[document.documentElement.dataset.size];
+function stubZoomEnvironment({ inFlightHeight = null } = {}) {
+    const running = new Set();
+    const rectSpy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function () {
+        const h = inFlightHeight !== null && running.has(this)
+            ? inFlightHeight
+            : ZOOM_HEIGHTS[document.documentElement.dataset.size];
         return { width: h * 3, height: h, left: 0, top: 0, right: h * 3, bottom: h, x: 0, y: 0 };
     });
     const animations = [];
     const animate = vi.fn(function () {
-        const animation = { cancel: vi.fn() };
+        const el = this;
+        const animation = { cancel: vi.fn(() => running.delete(el)) };
+        running.add(el);
         animations.push(animation);
         return animation;
     });
@@ -282,9 +289,11 @@ describe('main app flows', () => {
         });
 
         it('zooms the visible clock with a 0.3s FLIP transform when the size changes', () => {
-            const zoom = stubZoomEnvironment();
+            // Establish the starting size explicitly so this test also passes when run alone.
+            document.getElementById('size-large').click();
+            const zoom = stubZoomEnvironment({ inFlightHeight: 180 });
             try {
-                // Previous test left the clock at large (h=200); small renders at h=100.
+                // Large renders at h=200; small renders at h=100.
                 document.getElementById('size-small').click();
                 expect(document.documentElement.dataset.size).toBe('small');
                 // Local clock's visible lines: time row + date (its header is hidden).
@@ -300,12 +309,18 @@ describe('main app flows', () => {
                 ]);
                 expect(options).toEqual({ duration: 300, easing: 'cubic-bezier(0.2, 0, 0, 1)' });
 
-                // Changing again mid-animation cancels the in-flight zoom and retargets.
+                // Changing again mid-animation cancels the in-flight zoom and retargets from the
+                // on-screen size (h=180), not the underlying small size (h=100) that cancelling
+                // reveals. This catches a regression where cancel runs before the FIRST read.
                 document.dispatchEvent(new KeyboardEvent('keydown', { key: '@', code: 'Digit2', shiftKey: true, bubbles: true }));
                 expect(document.documentElement.dataset.size).toBe('medium');
                 expect(zoom.animations[0].cancel).toHaveBeenCalledTimes(1);
                 expect(zoom.animations[1].cancel).toHaveBeenCalledTimes(1);
                 expect(zoom.animate).toHaveBeenCalledTimes(4);
+                expect(zoom.animate.mock.calls[2][0]).toEqual([
+                    { transform: 'translate(45px, 15px) scale(1.2, 1.2)' },
+                    { transform: 'none' }
+                ]);
 
                 // Re-selecting the current size does not animate.
                 document.getElementById('size-medium').click();
