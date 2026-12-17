@@ -284,8 +284,9 @@ function toggleManualTheme() {
 // clock (header, time row, date), swap data-size, measure again, then animate a
 // compositor-only translate+scale from the old box back to identity. Lines are animated
 // individually because each uses its own clamp(), so one uniform scale on the whole
-// clock block can't match the old layout and the width would jump on the first frame. No per-frame layout, and no permanent will-change, so text
-// re-rasterizes crisply at the new size once the 0.3s animation ends.
+// clock block can't match the old layout and the width would jump on the first frame.
+// No per-frame layout, and no permanent will-change, so text re-rasterizes crisply at the
+// new size once the 0.3s animation ends.
 const SIZE_ZOOM_DURATION_MS = 300;
 const SIZE_ZOOM_EASING = 'cubic-bezier(0.2, 0, 0, 1)';
 const zoomLines = [...clockContainer.querySelectorAll('.clock > *')];
